@@ -72,3 +72,24 @@ test('CLI 실패는 exit 0이고 errors.log에 남는다', () => {
   execFileSync('node', [join(here, '../scripts/log.mjs'), 'finish', '--task', 'T09'], { cwd: root, stdio: 'pipe' });
   assert.match(readFileSync(join(root, '.harness/errors.log'), 'utf8'), /T09/);
 });
+
+test('mode를 넘기면 기록에 남고, 없으면 null이다', () => {
+  const root = tmp();
+  startTask(root, 'T03');
+  assert.equal(finishTask(root, { ...opts, mode: 'confirm' }).mode, 'confirm');
+  startTask(root, 'T04');
+  assert.equal(finishTask(root, { ...opts, task: 'T04' }).mode, null);
+});
+
+test('CLI는 --mode 값을 기록하고 잘못된 값은 기록 없이 exit 0', () => {
+  const root = tmp();
+  const run = (...a) => execFileSync('node', [join(here, '../scripts/log.mjs'), ...a], { cwd: root, stdio: 'pipe' });
+  run('start', '--task', 'T01');
+  run('finish', '--task', 'T01', '--mode', 'auto');
+  const rec = JSON.parse(readFileSync(join(root, '.harness/log.jsonl'), 'utf8').trim());
+  assert.equal(rec.mode, 'auto');
+  run('start', '--task', 'T02');
+  run('finish', '--task', 'T02', '--mode', 'weird');
+  assert.equal(readFileSync(join(root, '.harness/log.jsonl'), 'utf8').trim().split('\n').length, 1);
+  assert.match(readFileSync(join(root, '.harness/errors.log'), 'utf8'), /mode/);
+});

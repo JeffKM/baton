@@ -62,3 +62,38 @@ test('renderTable은 한국어 표와 건너뛴 줄 수를 보여 준다', () =>
   assert.match(out, /첫 시도 통과율\s+\|\s+50%/);
   assert.match(out, /건너뛴 줄 1/);
 });
+
+test('computeStats는 모드별 숫자도 계산하고 mode 없는 옛 줄은 auto로 본다', () => {
+  const m = [
+    { task: 'T01', qa_first_pass: true, tokens: 1000, queued: false },
+    { task: 'T02', qa_first_pass: false, tokens: 3000, queued: false, mode: 'auto' },
+    { task: 'T03', qa_first_pass: true, tokens: 2000, queued: false, mode: 'confirm' },
+  ];
+  const s = computeStats(m, {});
+  assert.equal(s.tasks, 3);
+  assert.equal(s.byMode.auto.tasks, 2);
+  assert.equal(s.byMode.auto.firstPassRate, 0.5);
+  assert.equal(s.byMode.confirm.tasks, 1);
+  assert.equal(s.byMode.confirm.firstPassRate, 1);
+});
+
+test('renderTable은 두 모드가 모두 있을 때만 모드별 표를 보인다', () => {
+  const both = [
+    { task: 'T01', qa_first_pass: true, tokens: 1000, queued: false, mode: 'auto' },
+    { task: 'T02', qa_first_pass: true, tokens: 1000, queued: false, mode: 'confirm' },
+  ];
+  assert.match(renderTable(computeStats(both, {}), 0), /확인 모드/);
+  assert.doesNotMatch(renderTable(computeStats(recs, {}), 0), /확인 모드|자동 모드/);
+});
+
+test('모드별 집계는 작업마다 마지막 기록을 고른 뒤 그 기록의 모드로 나눈다', () => {
+  const m = [
+    { task: 'T01', qa_first_pass: false, tokens: null, queued: true, mode: 'auto' },
+    { task: 'T01', qa_first_pass: true, tokens: 1000, queued: false, mode: 'confirm' },
+  ];
+  const s = computeStats(m, {});
+  assert.equal(s.tasks, 1);
+  assert.equal(s.byMode.auto, undefined);
+  assert.equal(s.byMode.confirm.tasks, 1);
+  assert.equal(s.byMode.confirm.queuedRate, 1);
+});

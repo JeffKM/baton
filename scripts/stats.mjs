@@ -20,11 +20,7 @@ export function countHumanFixes(gitLog, task) {
 
 const rate = (n, d) => (d ? n / d : null);
 
-export function computeStats(all, fixes) {
-  // 같은 작업을 다시 돌린 기록은 마지막 것만 센다. 대기열에 한 번이라도 갔으면 queued로 친다
-  const last = new Map(all.map((r) => [r.task, r]));
-  const everQueued = new Set(all.filter((r) => r.queued === true).map((r) => r.task));
-  const records = [...last.values()];
+function statsOf(records, everQueued, fixes) {
   const n = records.length;
   const withTokens = records.filter((r) => typeof r.tokens === 'number');
   return {
@@ -36,17 +32,37 @@ export function computeStats(all, fixes) {
   };
 }
 
+// 같은 작업을 다시 돌린 기록은 마지막 것만 센다. 대기열에 한 번이라도 갔으면 queued로 친다.
+// 모드별은 마지막 기록을 먼저 고른 뒤 그 기록의 모드로 나눈다. mode가 없는 옛 줄은 auto로 본다
+export function computeStats(all, fixes) {
+  const last = [...new Map(all.map((r) => [r.task, r])).values()];
+  const everQueued = new Set(all.filter((r) => r.queued === true).map((r) => r.task));
+  const byMode = {};
+  for (const m of ['confirm', 'auto']) {
+    const part = last.filter((r) => (r.mode ?? 'auto') === m);
+    if (part.length) byMode[m] = statsOf(part, everQueued, fixes);
+  }
+  return { ...statsOf(last, everQueued, fixes), byMode };
+}
+
 const pct = (x) => (x === null ? '-' : `${Math.round(x * 100)}%`);
 
+const rowsOf = (s) => [
+  ['맡긴 작업', String(s.tasks)],
+  ['첫 시도 통과율', pct(s.firstPassRate)],
+  ['사람이 고친 비율', pct(s.humanFixRate)],
+  ['작업당 토큰', s.avgTokens === null ? '-' : s.avgTokens.toLocaleString('ko-KR')],
+  ['owner-queue로 간 비율', pct(s.queuedRate)],
+];
+
+const table = (s) => ['| 항목 | 값 |', '|---|---|', ...rowsOf(s).map(([k, v]) => `| ${k} | ${v} |`)];
+
 export function renderTable(s, skipped) {
-  const rows = [
-    ['맡긴 작업', String(s.tasks)],
-    ['첫 시도 통과율', pct(s.firstPassRate)],
-    ['사람이 고친 비율', pct(s.humanFixRate)],
-    ['작업당 토큰', s.avgTokens === null ? '-' : s.avgTokens.toLocaleString('ko-KR')],
-    ['owner-queue로 간 비율', pct(s.queuedRate)],
-  ];
-  const lines = ['| 항목 | 값 |', '|---|---|', ...rows.map(([k, v]) => `| ${k} | ${v} |`)];
+  const lines = table(s);
+  const { confirm, auto } = s.byMode ?? {};
+  if (confirm && auto) {
+    lines.push('', '확인 모드', '', ...table(confirm), '', '자동 모드', '', ...table(auto));
+  }
   if (skipped) lines.push('', `기록 파일에서 깨진 줄을 건너뛰었습니다 (건너뛴 줄 ${skipped}개).`);
   return lines.join('\n');
 }
