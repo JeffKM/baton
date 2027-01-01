@@ -14,7 +14,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$port" ] && [ -n "$cmd" ] || { echo "--port와 --cmd가 필요합니다"; exit 64; }
 [ $# -gt 0 ] || { echo "사용: serve.sh --port N [--max 초] --cmd \"서버 명령\" -- 캡처 명령..."; exit 64; }
-if [ -n "$(lsof -ti tcp:"$port" 2>/dev/null)" ]; then echo "실패: 포트 $port 사용 중"; exit 4; fi
+if [ -n "$(lsof -ti tcp:"$port" 2>/dev/null)" ]; then echo "확인 못 함: 포트 $port 사용 중"; exit 4; fi
 mkdir -p .harness
 
 # 프로세스 그룹을 따로 만들어 npm 아래 자식까지 한 번에 죽인다
