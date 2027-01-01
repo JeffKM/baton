@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+import { mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { nowKst } from './lib/time.mjs';
+import { transcriptFiles, sumUsage } from './lib/transcript.mjs';
+
+const TASK_RE = /^T\d{2,}$/;
+const h = (root, f) => join(root, '.harness', f);
+const readJson = (p) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
+
+export function startTask(root, task) {
+  if (!TASK_RE.test(task)) throw new Error(`작업 번호 형식이 아닙니다: ${task}`);
+  mkdirSync(join(root, '.harness'), { recursive: true });
+  const cur = { task, start: nowKst() };
+  writeFileSync(h(root, 'current.json'), JSON.stringify(cur));
+  return cur;
+}
+
+export function finishTask(root, opts) {
+  const cur = readJson(h(root, 'current.json'));
+  if (!cur) throw new Error(`진행 중인 작업이 없습니다 (${opts.task}). start를 먼저 실행하세요`);
+  if (cur.task !== opts.task) throw new Error(`진행 중인 작업은 ${cur.task}인데 ${opts.task}를 끝내려 했습니다`);
+  const session = readJson(h(root, 'session.json'));
+  let usage = null;
+  try {
+    const files = transcriptFiles(session?.transcript_path);
+    usage = files.length ? sumUsage(files, cur.start) : null;
+  } catch (e) {
+    // 토큰 계산 실패로 기록을 잃지 않도록 토큰 칸만 비우고 오류를 남긴다
+    mkdirSync(join(root, '.harness'), { recursive: true });
+    appendFileSync(h(root, 'errors.log'), `${nowKst()} log.mjs usage: ${e.message}\n`);
+  }
+  const rec = {
+    task: cur.task,
+    start: cur.start,
+    end: nowKst(),
+    qa_first_pass: opts.qaFirstPass,
+    qa_attempts: opts.qaAttempts,
+    tests: opts.tests,
+    tokens: usage ? usage.tokens : null,
+    cache_read_tokens: usage ? usage.cacheRead : null,
+    model_split: usage ? usage.modelSplit : null,
+    queued: opts.queued,
+    commit: opts.commit,
+  };
+  appendFileSync(h(root, 'log.jsonl'), JSON.stringify(rec) + '\n');
+  rmSync(h(root, 'current.json'));
+  return rec;
+}
+
+function main(argv) {
+  const root = process.cwd();
+  try {
+    const [cmd, ...rest] = argv;
+    const { values: v } = parseArgs({
+      args: rest,
+      options: {
+        task: { type: 'string' },
+        'qa-first-pass': { type: 'string' },
+        'qa-attempts': { type: 'string' },
+        tests: { type: 'string' },
+        commit: { type: 'string' },
+        queued: { type: 'boolean', default: false },
+      },
+    });
+    if (cmd === 'start') return console.log(JSON.stringify(startTask(root, v.task)));
+    if (cmd === 'finish') {
+      const rec = finishTask(root, {
+        task: v.task,
+        qaFirstPass: v['qa-first-pass'] === 'true',
+        qaAttempts: Number(v['qa-attempts'] ?? 0),
+        tests: v.tests ?? '',
+        commit: v.commit ?? '',
+        queued: v.queued,
+      });
+      return console.log(JSON.stringify(rec));
+    }
+    throw new Error(`알 수 없는 명령: ${cmd}. start 또는 finish`);
+  } catch (e) {
+    // 기록 실패가 작업을 막지 않게 exit 0으로 끝낸다
+    mkdirSync(join(root, '.harness'), { recursive: true });
+    appendFileSync(h(root, 'errors.log'), `${nowKst()} log.mjs ${argv.join(' ')}: ${e.message}\n`);
+    console.error(`baton 기록 실패(작업은 계속): ${e.message}`);
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
