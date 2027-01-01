@@ -20,11 +20,7 @@ export function countHumanFixes(gitLog, task) {
 
 const rate = (n, d) => (d ? n / d : null);
 
-function statsOf(all, fixes) {
-  // 같은 작업을 다시 돌린 기록은 마지막 것만 센다. 대기열에 한 번이라도 갔으면 queued로 친다
-  const last = new Map(all.map((r) => [r.task, r]));
-  const everQueued = new Set(all.filter((r) => r.queued === true).map((r) => r.task));
-  const records = [...last.values()];
+function statsOf(records, everQueued, fixes) {
   const n = records.length;
   const withTokens = records.filter((r) => typeof r.tokens === 'number');
   return {
@@ -36,15 +32,17 @@ function statsOf(all, fixes) {
   };
 }
 
-// mode가 없는 옛 줄은 auto로 본다
+// 같은 작업을 다시 돌린 기록은 마지막 것만 센다. 대기열에 한 번이라도 갔으면 queued로 친다.
+// 모드별은 마지막 기록을 먼저 고른 뒤 그 기록의 모드로 나눈다. mode가 없는 옛 줄은 auto로 본다
 export function computeStats(all, fixes) {
-  const modeOf = (r) => r.mode ?? 'auto';
+  const last = [...new Map(all.map((r) => [r.task, r])).values()];
+  const everQueued = new Set(all.filter((r) => r.queued === true).map((r) => r.task));
   const byMode = {};
   for (const m of ['confirm', 'auto']) {
-    const part = all.filter((r) => modeOf(r) === m);
-    if (part.length) byMode[m] = statsOf(part, fixes);
+    const part = last.filter((r) => (r.mode ?? 'auto') === m);
+    if (part.length) byMode[m] = statsOf(part, everQueued, fixes);
   }
-  return { ...statsOf(all, fixes), byMode };
+  return { ...statsOf(last, everQueued, fixes), byMode };
 }
 
 const pct = (x) => (x === null ? '-' : `${Math.round(x * 100)}%`);

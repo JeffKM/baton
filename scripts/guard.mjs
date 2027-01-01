@@ -1,22 +1,25 @@
 #!/usr/bin/env node
-import { existsSync, mkdirSync, appendFileSync, realpathSync } from 'node:fs';
+import { existsSync, appendFileSync, realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { join, resolve, relative, isAbsolute, basename } from 'node:path';
-import { tmpdir } from 'node:os';
+import { join, resolve, relative, isAbsolute, basename, dirname } from 'node:path';
+import { tmpdir, homedir } from 'node:os';
 import { isMain } from './lib/main.mjs';
 import { nowKst } from './lib/time.mjs';
 
 const PROTECTED = new Set(['main', 'master']);
 const isProtected = (b) => PROTECTED.has(b);
+const ENV_OK = new Set(['.env.example', '.env.sample', '.env.template']);
+const WRAPPERS = new Set(['env', 'command', 'exec', 'nohup', 'time', 'xargs', 'sudo']);
 
-// 따옴표를 존중해 명령을 ; && || | 줄바꿈 단위로 나누고 공백으로 쪼갠다.
-// shortcut: bash -c "..", $(..), 변수 치환 안은 보지 않음. 필요해지면 재귀 파싱으로 올린다.
+// 따옴표를 존중해 명령을 ; && || | 줄바꿈 단위로 나누고 공백으로 쪼갠다. heredoc 본문은 건너뛴다.
+// shortcut: $(..), 변수 치환 안은 보지 않음(bash -c "..."는 재귀로 본다). 필요해지면 제대로 된 셸 파서로 올린다.
 export function splitCommand(cmd) {
   const segs = [];
   let toks = [];
   let cur = '';
   let has = false;
   let q = null;
+  const pending = [];
   const endTok = () => { if (has) toks.push(cur); cur = ''; has = false; };
   const endSeg = () => { endTok(); if (toks.length) segs.push(toks); toks = []; };
   for (let i = 0; i < cmd.length; i++) {
@@ -25,58 +28,111 @@ export function splitCommand(cmd) {
       if (c === q) q = null; else cur += c;
     } else if (c === '"' || c === "'") { q = c; has = true; }
     else if (c === '\\' && i + 1 < cmd.length) { cur += cmd[++i]; has = true; }
-    else if (/\s/.test(c) && c !== '\n') endTok();
-    else if (c === '\n' || c === ';' || c === '|' || c === '&') endSeg();
+    else if (c === '<' && cmd[i + 1] === '<' && cmd[i + 2] !== '<') {
+      const m = /^<<(-?)\s*(?:'([^']*)'|"([^"]*)"|([^\s;&|<>]+))/.exec(cmd.slice(i));
+      if (m) { endTok(); pending.push({ d: m[2] ?? m[3] ?? m[4], dash: !!m[1] }); i += m[0].length - 1; }
+      else { cur += c; has = true; }
+    }
+    else if (c === '\n') {
+      endSeg();
+      // 대기 중인 heredoc 구분자 줄이 나올 때까지 본문을 버린다
+      while (pending.length) {
+        const { d, dash } = pending.shift();
+        let done = false;
+        while (i + 1 < cmd.length && !done) {
+          let e = cmd.indexOf('\n', i + 1);
+          if (e === -1) e = cmd.length;
+          const line = cmd.slice(i + 1, e);
+          i = e;
+          done = (dash ? line.trim() : line) === d;
+        }
+      }
+    }
+    else if (/\s/.test(c)) endTok();
+    else if (c === ';' || c === '|' || c === '&') endSeg();
     else { cur += c; has = true; }
   }
   endSeg();
   return segs;
 }
 
-const tmpRoots = () => {
-  const roots = ['/tmp', '/private/tmp', tmpdir()];
-  try { roots.push(realpathSync(tmpdir())); } catch {}
-  return roots;
+const realOf = (p) => {
+  // 존재하는 가장 가까운 상위 폴더를 realpath로 바꿔 심볼릭 링크를 풀고, 나머지 경로를 붙인다
+  let base = p;
+  let rest = '';
+  while (!existsSync(base) && base !== dirname(base)) { rest = join(basename(base), rest); base = dirname(base); }
+  try { return join(realpathSync(base), rest); } catch { return p; }
 };
+const tmpRoots = () => ['/tmp', '/private/tmp', tmpdir(), realOf(tmpdir())];
 const under = (root, p) => {
   const r = relative(root, p);
   return r !== '' && !r.startsWith('..') && !isAbsolute(r);
 };
-const insideCwd = (cwd, p) => p === resolve(cwd) || under(resolve(cwd), p);
+const inside = (root, p) => {
+  const rr = realOf(root);
+  const rp = realOf(p);
+  return rp === rr || under(rr, rp);
+};
+const allowedOutside = (p) => {
+  const rp = realOf(p);
+  return [...tmpRoots(), realOf(join(homedir(), '.claude'))].some((r) => under(r, rp));
+};
 
-function checkRm(args, cwd) {
+// ROADMAP.md나 .harness가 있는 가장 가까운 상위 폴더
+export function findRoot(cwd) {
+  let d = resolve(cwd);
+  for (;;) {
+    if (existsSync(join(d, 'ROADMAP.md')) || existsSync(join(d, '.harness'))) return d;
+    const up = dirname(d);
+    if (up === d) return null;
+    d = up;
+  }
+}
+
+function checkRm(args, cwd, root) {
   const flags = args.filter((a) => a.startsWith('-'));
   const short = flags.filter((f) => !f.startsWith('--')).join('');
   const rec = /[rR]/.test(short) || flags.includes('--recursive');
   const force = short.includes('f') || flags.includes('--force');
   if (!rec || !force) return null;
   for (const t of args.filter((a) => !a.startsWith('-'))) {
+    if (/^\$\{?TMPDIR\}?\//.test(t) && !/[`]|\$.*\$/.test(t)) continue;
     const bad =
-      t === '/' || t === '*' || t === '~' || t.startsWith('~/') ||
-      t === '$HOME' || t.startsWith('$HOME/') || t.startsWith('${HOME}') ||
+      ['/', '*', '**', './*', '.*', './.*', '~'].includes(t) || t.startsWith('~/') ||
+      /[$`]/.test(t) ||
       t.split('/').includes('..') ||
-      (isAbsolute(t) && !insideCwd(cwd, resolve(cwd, t)) && !tmpRoots().some((r) => under(r, resolve(t))));
+      resolve(cwd, t) === resolve(root) ||
+      (isAbsolute(t) && !inside(root, t) && !allowedOutside(t));
     if (bad) return `재귀 강제 삭제(rm -rf)가 위험한 대상(${t})을 가리킵니다`;
   }
   return null;
 }
 
 function checkGit(args, branch) {
-  // git -C <dir> / -c k=v 같은 전역 옵션을 건너뛴다
+  // 전역 옵션(-C <dir>, -c k=v, --git-dir X 등)을 건너뛴다
   let i = 0;
-  while (i < args.length && args[i].startsWith('-')) i += ['-C', '-c'].includes(args[i]) ? 2 : 1;
+  while (i < args.length && args[i].startsWith('-')) {
+    i += ['-C', '-c', '--git-dir', '--work-tree', '--namespace'].includes(args[i]) ? 2 : 1;
+  }
   const sub = args[i];
   const rest = args.slice(i + 1);
-  const flags = rest.filter((a) => a.startsWith('-'));
-  const pos = rest.filter((a) => !a.startsWith('-'));
+  const flags = [];
+  const pos = [];
+  for (let j = 0; j < rest.length; j++) {
+    const a = rest[j];
+    if (['-o', '--push-option', '--repo', '--receive-pack', '--exec'].includes(a)) { j++; continue; }
+    (a.startsWith('-') ? flags : pos).push(a);
+  }
   if (sub === 'push') {
     const short = flags.filter((f) => !f.startsWith('--')).join('');
     if (short.includes('f') || flags.some((f) => f === '--force' || f.startsWith('--force-'))) {
       return '강제 푸시(--force, -f, --force-with-lease)는 막혀 있습니다';
     }
+    if (flags.includes('--mirror') || flags.includes('--all')) return 'git push --mirror/--all은 막혀 있습니다';
     const refs = pos.slice(1);
+    if (refs.some((r) => r.startsWith('+'))) return '+ 강제 refspec 푸시는 막혀 있습니다';
     const dsts = refs.length
-      ? refs.map((r) => r.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, ''))
+      ? refs.map((r) => r.split(':').pop().replace(/^refs\/heads\//, ''))
       : [branch];
     if (dsts.some((d) => isProtected(d) || (d === 'HEAD' && isProtected(branch)))) {
       return 'main/master 브랜치로 푸시하는 것은 막혀 있습니다';
@@ -90,35 +146,51 @@ function checkGit(args, branch) {
   if (sub === 'clean' && (flags.includes('--force') || flags.some((f) => !f.startsWith('--') && f.includes('f')))) {
     return 'git clean -f는 막혀 있습니다';
   }
+  if (sub === 'stash' && ['drop', 'clear'].includes(pos[0])) return 'git stash drop/clear는 막혀 있습니다';
   return null;
 }
 
-// 순수 함수: 막을 이유(한국어) 또는 null. branch는 호출자가 넘긴다
-export function check(toolName, toolInput, cwd, branch = null) {
-  const inp = toolInput ?? {};
-  if (toolName === 'Bash') {
-    for (const toks of splitCommand(String(inp.command ?? ''))) {
-      // 앞의 VAR=값 과 sudo 는 건너뛴다
-      let k = 0;
-      while (k < toks.length && (/^\w+=/.test(toks[k]) || toks[k] === 'sudo')) k++;
-      const [prog, ...args] = toks.slice(k);
-      let why = null;
-      if (prog === 'git') why = checkGit(args, branch);
-      else if (prog === 'rm') why = checkRm(args, cwd);
-      else if (prog === 'gh' && args[0] === 'pr' && args[1] === 'merge') why = 'gh pr merge는 막혀 있습니다';
-      if (why) return why;
+function checkBash(command, cwd, branch, root) {
+  for (const toks of splitCommand(command)) {
+    let k = 0;
+    for (;;) {
+      while (k < toks.length && /^\w+=/.test(toks[k])) k++;
+      if (k < toks.length && WRAPPERS.has(basename(toks[k]))) {
+        k++;
+        while (k < toks.length && (toks[k].startsWith('-') || /^\w+=/.test(toks[k]))) k++;
+      } else break;
     }
-    return null;
+    if (k >= toks.length) continue;
+    const prog = basename(toks[k]);
+    const args = toks.slice(k + 1);
+    let why = null;
+    if (prog === 'git') why = checkGit(args, branch);
+    else if (prog === 'rm') why = checkRm(args, cwd, root);
+    else if (prog === 'gh' && args[0] === 'pr' && args[1] === 'merge') why = 'gh pr merge는 막혀 있습니다';
+    else if (prog === 'gh' && args[0] === 'api' && args.some((a) => a.includes('/merge'))) why = 'gh api로 병합하는 것은 막혀 있습니다';
+    else if (['bash', 'sh', 'zsh'].includes(prog)) {
+      const ci = args.findIndex((a) => /^-\w*c\w*$/.test(a));
+      if (ci >= 0 && args[ci + 1] !== undefined) why = checkBash(args[ci + 1], cwd, branch, root);
+    }
+    if (why) return why;
   }
+  return null;
+}
+
+// 순수 함수(파일 시스템은 경로 판정에만 읽음): 막을 이유(한국어) 또는 null. branch와 root는 호출자가 넘긴다
+export function check(toolName, toolInput, cwd, branch = null, root = cwd) {
+  const inp = toolInput ?? {};
+  if (toolName === 'Bash') return checkBash(String(inp.command ?? ''), cwd, branch, root);
   if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(toolName)) {
     const raw = inp.file_path ?? inp.notebook_path;
     if (!raw) return null;
     const p = resolve(cwd, raw);
     const name = basename(p);
-    if ((name === '.env' || name.startsWith('.env.')) && name !== '.env.example') {
+    // shortcut: Bash 리다이렉트(> .env)는 검사하지 않음. 필요해지면 redirect 파싱을 더한다.
+    if (name === '.envrc' || ((name === '.env' || name.startsWith('.env.')) && !ENV_OK.has(name))) {
       return `비밀 값이 들어 있는 ${name} 파일은 고칠 수 없습니다`;
     }
-    if (!insideCwd(cwd, p) && !tmpRoots().some((r) => under(r, p))) {
+    if (!inside(root, p) && !allowedOutside(p)) {
       return `프로젝트 폴더 밖의 파일(${p})은 고칠 수 없습니다`;
     }
   }
@@ -140,14 +212,15 @@ async function main() {
     for await (const c of process.stdin) raw += c;
     const input = JSON.parse(raw);
     cwd = input.cwd || cwd;
-    if (!existsSync(join(cwd, 'ROADMAP.md')) && !existsSync(join(cwd, '.harness'))) return;
+    const root = findRoot(cwd);
+    if (!root) return;
     let branch = null;
     if (input.tool_name === 'Bash') {
       try {
         branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
       } catch {}
     }
-    const why = check(input.tool_name, input.tool_input, cwd, branch);
+    const why = check(input.tool_name, input.tool_input, cwd, branch, root);
     if (why) console.log(JSON.stringify(deny(why)));
   } catch (e) {
     // 훅 오류로 세션을 막지 않는다

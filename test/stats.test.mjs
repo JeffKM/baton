@@ -85,3 +85,15 @@ test('renderTable은 두 모드가 모두 있을 때만 모드별 표를 보인�
   assert.match(renderTable(computeStats(both, {}), 0), /확인 모드/);
   assert.doesNotMatch(renderTable(computeStats(recs, {}), 0), /확인 모드|자동 모드/);
 });
+
+test('모드별 집계는 작업마다 마지막 기록을 고른 뒤 그 기록의 모드로 나눈다', () => {
+  const m = [
+    { task: 'T01', qa_first_pass: false, tokens: null, queued: true, mode: 'auto' },
+    { task: 'T01', qa_first_pass: true, tokens: 1000, queued: false, mode: 'confirm' },
+  ];
+  const s = computeStats(m, {});
+  assert.equal(s.tasks, 1);
+  assert.equal(s.byMode.auto, undefined);
+  assert.equal(s.byMode.confirm.tasks, 1);
+  assert.equal(s.byMode.confirm.queuedRate, 1);
+});

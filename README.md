@@ -18,6 +18,8 @@ prd → slice → run(구현 위임 → 시험 → screen-qa → ship-task)을 �
 
 스킬끼리는 docs/PRD.md, ROADMAP.md, docs/decisions.md, docs/owner-queue.md 파일로 일을 넘깁니다.
 
+baton 프로젝트에서는 안전 훅이 main 푸시, 강제 푸시, 프로젝트 밖이나 전체 `rm -rf` 같은 위험한 명령을 막습니다. 정말 필요한 일이면 사용자가 직접 실행합니다.
+
 ## 설치
     /plugin marketplace add JeffKM/baton
     /plugin install baton@baton

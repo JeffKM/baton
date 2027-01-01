@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'node:fs';
+import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { check } from '../scripts/guard.mjs';
+import { check, findRoot } from '../scripts/guard.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cwd = '/work/proj';
@@ -38,6 +38,32 @@ const denyBash = [
   ['rm --recursive --force /usr/local', 'feat'],
   ['npm test && git push origin main', 'feat'],
   ['gh pr merge 3 --squash', 'feat'],
+  ['git push origin +feat:feat', 'feat'],
+  ['git push origin +HEAD', 'feat'],
+  ['git push --mirror', 'feat'],
+  ['git push --all origin', 'feat'],
+  ['git push -o ci.skip origin main', 'feat'],
+  ['git --git-dir .git push origin main', 'feat'],
+  ['git --work-tree x merge feat', 'main'],
+  ['rm -rf /work/proj', 'feat'],
+  ['rm -rf .', 'feat'],
+  ['rm -rf $FOO/x', 'feat'],
+  ['rm -rf `pwd`', 'feat'],
+  ['rm -rf ./*', 'feat'],
+  ['rm -rf .*', 'feat'],
+  ['rm -rf ./.*', 'feat'],
+  ['rm -rf **', 'feat'],
+  ['env FOO=1 git push origin main', 'feat'],
+  ['nohup git reset --hard &', 'feat'],
+  ['command rm -rf /', 'feat'],
+  ['time xargs -n1 rm -rf /', 'feat'],
+  ['/usr/bin/git push --force', 'feat'],
+  ['bash -c "git push origin main"', 'feat'],
+  ['sh -c \'git reset --hard\'', 'feat'],
+  ['gh api -X PUT repos/o/r/pulls/3/merge', 'feat'],
+  ['git stash drop', 'feat'],
+  ['git stash clear', 'feat'],
+  ["cat <<EOF > a.txt\nhi\nEOF\ngit push origin main", 'feat'],
 ];
 for (const [cmd, branch] of denyBash) {
   test(`막음: ${cmd} (${branch})`, () => assert.match(bash(cmd, branch), /\S/));
@@ -60,6 +86,16 @@ const allowBash = [
   ['echo "git push origin main"', 'feat'],
   ['gh pr create --title x', 'feat'],
   ['gh pr list', 'feat'],
+  ['git push -o ci.skip origin feat', 'feat'],
+  ['git --git-dir .git status', 'main'],
+  ['rm -rf $TMPDIR/x', 'feat'],
+  ['env FOO=1 npm test', 'feat'],
+  ['bash -c "npm test"', 'feat'],
+  ['git stash', 'feat'],
+  ['git stash pop', 'feat'],
+  ['gh api repos/o/r/pulls', 'feat'],
+  ["cat <<'EOF' > notes.md\ngit push origin main\nrm -rf /\nEOF\nls", 'feat'],
+  ["cat <<-EOF\n\trm -rf /\n\tEOF\nls", 'feat'],
 ];
 for (const [cmd, branch] of allowBash) {
   test(`허용: ${cmd} (${branch})`, () => assert.equal(bash(cmd, branch), null));
@@ -81,6 +117,9 @@ test('파일 도구: 프로젝트 안, 임시 폴더, .env.example은 허용한�
   assert.equal(check('Write', { file_path: '/tmp/x.txt' }, cwd), null);
   assert.equal(check('Write', { file_path: join(tmpdir(), 'x.txt') }, cwd), null);
   assert.equal(check('Write', { file_path: '.env.example' }, cwd), null);
+  assert.equal(check('Write', { file_path: '.env.sample' }, cwd), null);
+  assert.equal(check('Write', { file_path: '.env.template' }, cwd), null);
+  assert.equal(check('Write', { file_path: join(homedir(), '.claude/plans/x.md') }, cwd), null);
   assert.equal(check('Read', { file_path: '/etc/hosts' }, cwd), null);
 });
 
@@ -105,4 +144,25 @@ test('CLI: baton 프로젝트가 아니거나 깨진 입력이면 출력 없이 
   const bad = spawnSync('node', [join(here, '../scripts/guard.mjs')], { input: 'not json', encoding: 'utf8', cwd: plain });
   assert.equal(bad.status, 0);
   assert.equal(bad.stdout, '');
+});
+
+test('.envrc는 막는다', () => assert.match(check('Write', { file_path: '.envrc' }, cwd), /\.envrc/));
+
+test('하위 폴더에서도 상위 ROADMAP.md 프로젝트가 기준이 된다', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'baton-root-'));
+  writeFileSync(join(dir, 'ROADMAP.md'), '');
+  const sub = join(dir, 'packages/web');
+  mkdirSync(sub, { recursive: true });
+  assert.equal(findRoot(sub), join(dir));
+  assert.equal(check('Edit', { file_path: join(dir, 'ROADMAP.md') }, sub, null, dir), null);
+  assert.match(check('Edit', { file_path: '/etc/hosts' }, sub, null, dir), /밖/);
+  assert.match(check('Bash', { command: 'rm -rf ../..' }, sub, null, dir), /rm -rf/);
+  const r = runCli(sub, { tool_name: 'Bash', tool_input: { command: 'git reset --hard' }, cwd: sub });
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('심볼릭 링크로 프로젝트 밖을 가리키면 막는다', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'baton-link-'));
+  symlinkSync('/etc', join(dir, 'link'));
+  assert.match(check('Write', { file_path: join(dir, 'link/a.txt') }, dir, null, dir), /밖/);
 });
