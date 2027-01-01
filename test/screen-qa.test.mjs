@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync, execSync } from 'node:child_process';
+import { spawnSync, spawn, execSync } from 'node:child_process';
 import { slug } from '../skills/screen-qa/capture.mjs';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '../skills/screen-qa');
@@ -41,4 +41,40 @@ test('serve.sh는 서버가 안 뜨면 exit 2이고 로그를 남긴다', () => 
   assert.equal(r.status, 2);
   assert.match(r.stdout, /실패: 서버 안 뜸/);
   assert.match(readFileSync(join(cwd, '.harness/serve.log'), 'utf8'), /시작실패/);
+});
+
+test('capture.mjs는 --base/--out이 없으면 exit 64', () => {
+  const r = spawnSync('node', [join(dir, 'capture.mjs'), '/'], { cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 64);
+  assert.match(r.stdout, /--base와 --out/);
+});
+
+test('serve.sh는 워치독이 발동하면 124이고 캡처 프로세스까지 정리한다', () => {
+  const cwd = tmp();
+  const port = freePort();
+  const secs = 100 + Math.floor(Math.random() * 800); // 고유한 sleep 값으로 다른 프로세스와 구분
+  const t0 = Date.now();
+  const r = spawnSync('bash', [join(dir, 'serve.sh'), '--port', String(port), '--max', '3',
+    '--cmd', `python3 -m http.server ${port}`, '--', 'bash', '-c', `sleep ${secs}`], { cwd, encoding: 'utf8' });
+  assert.equal(r.status, 124);
+  assert.match(r.stdout, /시간 초과/);
+  assert.ok(Date.now() - t0 < 20000);
+  assert.equal(execSync(`lsof -ti tcp:${port} || true`, { encoding: 'utf8' }).trim(), '');
+  assert.equal(execSync(`sleep 0.5; pgrep -f "[s]leep ${secs}" || true`, { encoding: 'utf8' }).trim(), '');
+});
+
+test('serve.sh는 포트가 사용 중이면 exit 2', () => {
+  const port = freePort();
+  const srv = spawn('python3', ['-m', 'http.server', String(port)], { stdio: 'ignore' });
+  try {
+    execSync(`for i in $(seq 1 50); do lsof -ti tcp:${port} >/dev/null && exit 0; sleep 0.1; done; exit 1`);
+    const r = spawnSync('bash', [join(dir, 'serve.sh'), '--port', String(port), '--cmd', 'true', '--', 'true'], { cwd: tmp(), encoding: 'utf8' });
+    assert.equal(r.status, 2);
+    assert.match(r.stdout, /사용 중/);
+  } finally { srv.kill('SIGKILL'); }
+});
+
+test('serve.sh는 캡처 명령이 없으면 exit 64', () => {
+  const r = spawnSync('bash', [join(dir, 'serve.sh'), '--port', String(freePort()), '--cmd', 'true'], { cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 64);
 });

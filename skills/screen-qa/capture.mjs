@@ -28,13 +28,23 @@ async function main() {
     options: { base: { type: 'string' }, out: { type: 'string' } },
     allowPositionals: true,
   });
+  if (!values.base || !values.out) {
+    console.log('실패: --base와 --out이 필요합니다');
+    process.exit(64);
+  }
   const pw = loadPlaywright(process.cwd());
   if (!pw) {
     console.log('확인 못 함: 이 프로젝트에 playwright가 없습니다. `npm i -D playwright && npx playwright install chromium` 후 다시 실행하세요.');
     process.exit(3);
   }
   mkdirSync(values.out, { recursive: true });
-  const browser = await pw.chromium.launch();
+  let browser;
+  try {
+    browser = await pw.chromium.launch();
+  } catch (e) {
+    console.log(`확인 못 함: 브라우저를 띄우지 못했습니다 (${String(e.message).split('\n')[0]}). npx playwright install chromium 후 다시 실행하세요.`);
+    process.exit(3);
+  }
   const shots = [];
   const consoleErrors = [];
   try {
@@ -43,10 +53,10 @@ async function main() {
         const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
         page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push({ path: p, text: m.text() }); });
         page.on('pageerror', (e) => consoleErrors.push({ path: p, text: e.message }));
-        await page.goto(values.base + p, { waitUntil: 'networkidle', timeout: 30000 });
+        const res = await page.goto(values.base + p, { waitUntil: 'networkidle', timeout: 30000 });
         const file = join(values.out, `${slug(p)}-${vp.name}.png`);
         await page.screenshot({ path: file, fullPage: true });
-        shots.push(file);
+        shots.push({ file, path: p, viewport: vp.name, status: res ? res.status() : null });
         await page.close();
       }
     }
