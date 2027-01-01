@@ -31,7 +31,7 @@ cat > ROADMAP.md <<'MD'
 | 날짜 시각(KST) | 작업 | 내용 | 커밋 |
 |---|---|---|---|
 MD
-git add ROADMAP.md && git commit -q -m "chore: 시작"
+git add ROADMAP.md && git -c commit.gpgsign=false commit -q -m "chore: 시작"
 git switch -q -c baton/run-20270108
 echo '<h1>점심 정하기</h1>' > index.html
 mkdir -p .harness
