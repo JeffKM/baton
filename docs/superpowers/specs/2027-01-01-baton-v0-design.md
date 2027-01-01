@@ -69,7 +69,7 @@ autopilot  -> 반복: 작업 고르기 -> 구현 위임 -> 시험 -> screen-qa -
 | `slice` | `docs/PRD.md` | 화면에서 확인되는 세로 조각으로 작업을 나눈다. 각 작업에 수용 기준, 확인 방법(시험 또는 화면), 관련 파일을 붙인다 | `ROADMAP.md` |
 | `autopilot` | `ROADMAP.md`, `docs/decisions.md`, `docs/owner-queue.md` | 4.2의 반복을 돈다 | 위 파일 전부, `.harness/log.jsonl` |
 | `screen-qa` | 작업의 수용 기준 | 워치독을 건 dev 서버를 띄운다. 바뀐 화면을 데스크톱 폭과 모바일 폭으로 캡처하고, 기준과 하나씩 대조한 뒤 서버를 정리한다 | `docs/qa/<작업>/*.png`, 판정(통과, 실패, 확인 못 함)과 이유 |
-| `ship-task` | 바뀐 파일, QA 판정 | 한국어 커밋을 만들고, ROADMAP의 체크 표시와 작업 기록(날짜, 시각 KST)을 갱신한 뒤 PR을 만든다. 병합은 사용자가 시킬 때만 한다 | git, `ROADMAP.md`, 기록 한 줄 |
+| `ship-task` | 바뀐 파일, QA 판정 | 한국어 커밋을 만들고, ROADMAP의 체크 표시와 작업 기록(날짜, 시각 KST)을 갱신한다. 한 번의 실행은 브랜치 `baton/run-<날짜>` 하나에서 작업마다 커밋 하나로 쌓고, 실행이 끝날 때 PR 하나를 만든다. 병합은 사용자가 시킬 때만 한다 | git, `ROADMAP.md`, 기록 한 줄 |
 
 재료:
 - `prd`와 `slice`는 prd-generator, prd-to-roadmap, development-planner를 하나의 흐름으로 합쳐 만든다.
@@ -101,7 +101,7 @@ autopilot  -> 반복: 작업 고르기 -> 구현 위임 -> 시험 -> screen-qa -
  "queued":false,"commit":"a1b2c3d","human_fix_commits":0}
 ```
 
-- `ship-task`가 `tokens`를 뺀 나머지를 쓴다. 작업 종료 훅이 훅 입력의 `transcript_path`에서 작업 시작 이후 사용량을 더해 `tokens`를 채운다.
+- 세션 시작 훅이 훅 입력의 `session_id`와 `transcript_path`를 `.harness/session.json`에 적는다. `ship-task`가 기록을 남길 때 그 경로의 메인 기록과 `<기록 이름>/subagents/*.jsonl`에서 작업 시작 이후 사용량을 더해 `tokens`를 채운다. 같은 응답이 여러 줄로 나뉘어 기록되므로 `message.id`로 중복을 뺀다. (2027-01-01 구현 계획 작성 중 변경: 종료 훅은 어느 작업이 끝났는지 알 수 없어서)
 - 구독으로 돌리므로 원화 비용 대신 토큰 수를 남긴다.
 - 하네스가 만든 커밋에는 꼬리말 `Baton-Task: T03`을 단다. `human_fix_commits`는 `stats.mjs`가 요약할 때 `git log`에서 같은 작업 번호를 언급하지만 꼬리말이 없는 커밋 수로 센다.
 - `stats.mjs`가 보여 주는 숫자:
