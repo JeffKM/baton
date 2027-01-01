@@ -19,6 +19,7 @@ test('ROADMAP이 있는 프로젝트에는 세션 정보와 gitignore를 쓴다'
   assert.match(out.hookSpecificOutput.additionalContext, /baton 공통 규칙/);
   assert.equal(JSON.parse(readFileSync(join(cwd, '.harness/session.json'), 'utf8')).transcript_path, '/x/s1.jsonl');
   assert.match(readFileSync(join(cwd, '.harness/.gitignore'), 'utf8'), /session\.json/);
+  assert.match(readFileSync(join(cwd, '.harness/.gitignore'), 'utf8'), /^cpid$/m);
 });
 
 test('baton을 쓰지 않는 프로젝트에는 아무 파일도 만들지 않는다', () => {

@@ -24,6 +24,13 @@ test('start 후 finish는 기록 한 줄을 남기고 current.json을 지운다'
   assert.equal(JSON.parse(lines[0]).qa_attempts, 2);
 });
 
+test('session.json이 없으면 start가 errors.log에 남기고 계속한다', () => {
+  const root = tmp();
+  const cur = startTask(root, 'T03');
+  assert.equal(cur.task, 'T03');
+  assert.match(readFileSync(join(root, '.harness/errors.log'), 'utf8'), /session\.json 없음/);
+});
+
 test('session.json이 있으면 작업 시작 이후 토큰을 채운다', () => {
   const root = tmp();
   mkdirSync(join(root, '.harness'));

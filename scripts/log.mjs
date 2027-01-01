@@ -13,6 +13,9 @@ const readJson = (p) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : n
 export function startTask(root, task) {
   if (!TASK_RE.test(task)) throw new Error(`작업 번호 형식이 아닙니다: ${task}`);
   mkdirSync(join(root, '.harness'), { recursive: true });
+  if (!existsSync(h(root, 'session.json'))) {
+    appendFileSync(h(root, 'errors.log'), `${nowKst()} log.mjs: session.json 없음: 토큰을 셀 수 없음. 새 세션에서 다시 시작하면 셉니다\n`);
+  }
   const cur = { task, start: nowKst() };
   writeFileSync(h(root, 'current.json'), JSON.stringify(cur));
   return cur;
@@ -80,8 +83,10 @@ function main(argv) {
     throw new Error(`알 수 없는 명령: ${cmd}. start 또는 finish`);
   } catch (e) {
     // 기록 실패가 작업을 막지 않게 exit 0으로 끝낸다
-    mkdirSync(join(root, '.harness'), { recursive: true });
-    appendFileSync(h(root, 'errors.log'), `${nowKst()} log.mjs ${argv.join(' ')}: ${e.message}\n`);
+    try {
+      mkdirSync(join(root, '.harness'), { recursive: true });
+      appendFileSync(h(root, 'errors.log'), `${nowKst()} log.mjs ${argv.join(' ')}: ${e.message}\n`);
+    } catch {}
     console.error(`baton 기록 실패(작업은 계속): ${e.message}`);
   }
 }

@@ -5,12 +5,16 @@ description: 끝난 작업 하나를 커밋하고 ROADMAP과 기록을 갱신한
 
 # ship-task: 작업 마무리
 
+## 커밋하기 전에 항상
+현재 브랜치 이름이 `baton/run-`으로 시작하지 않으면, 지금 HEAD에서 `baton/run-$(date +%Y%m%d)` 브랜치를 만들어 넘어간다(`git switch -c baton/run-$(date +%Y%m%d)`). 같은 이름이 이미 있으면 `git switch baton/run-$(date +%Y%m%d)`로 넘어간다. 그래서 푸시는 항상 `baton/run-*` 브랜치에서만 일어난다.
+
 ## 작업을 시작할 때 (autopilot이 부른다)
-1. 현재 브랜치 이름이 `baton/run-`으로 시작하지 않으면, 지금 HEAD에서 `baton/run-$(date +%Y%m%d)` 브랜치를 만들어 넘어간다(`git switch -c baton/run-$(date +%Y%m%d)`). 같은 이름이 이미 있으면 `git switch baton/run-$(date +%Y%m%d)`로 넘어간다. 그래서 푸시는 항상 `baton/run-*` 브랜치에서만 일어난다.
+1. 위 "커밋하기 전에 항상"을 따른다.
 2. `node "${CLAUDE_PLUGIN_ROOT}/scripts/log.mjs" start --task T03`을 실행한다.
 3. ROADMAP의 그 작업을 `- 상태: 진행`으로 바꾼다.
 
 ## 작업을 마칠 때
+0. 위 "커밋하기 전에 항상"을 따른다.
 1. 시험이 통과했는지 확인한다. 실패한 상태면 커밋하지 않고 autopilot으로 돌아간다.
 2. ROADMAP을 갱신한다.
    - 작업 상태를 `완료`로, 맞은 수용 기준을 `[x]`로 바꾼다.
@@ -45,10 +49,11 @@ description: 끝난 작업 하나를 커밋하고 ROADMAP과 기록을 갱신한
    ```
 
 ## 실행이 끝날 때 (autopilot이 멈출 때 한 번)
-1. ROADMAP 작업 기록 표에 남은 `(커밋 후 채움)`을 각 작업의 커밋 해시로 바꾼다. 해시는 `git log --format='%h %(trailers:key=Baton-Task,valueonly)'`에서 작업 번호로 찾는다. 바꾼 것이 있으면 `.harness/log.jsonl`도 함께 `git add`해서 `docs: 작업 기록 커밋 해시 채움` 커밋 하나로 남긴다(꼬리말 없음). 그래야 이번 실행의 기록이 실행과 함께 커밋된다. 채울 해시가 없어도 log.jsonl이 바뀌었으면 `docs: 작업 기록 갱신` 커밋을 만든다(작업 번호와 `Baton-Task` 꼬리말 없음). 이 커밋의 제목과 본문에는 작업 번호(T03 등)를 쓰지 않는다. stats.mjs가 꼬리말 없이 작업 번호를 적은 커밋을 사람이 고친 것으로 세기 때문이다.
+0. 위 "커밋하기 전에 항상"을 따른다.
+1. ROADMAP 작업 기록 표에 남은 `(커밋 후 채움)`을 각 작업의 커밋 해시로 바꾼다. 해시는 `git log --format='%h %(trailers:key=Baton-Task,valueonly)'`에서 작업 번호로 찾는다. 한 작업에 `Baton-Task:` 커밋이 여럿이면 가장 최근 것을 쓴다. 바꾼 것이 있으면 `.harness/log.jsonl`도 함께 `git add`해서 `docs: 작업 기록 커밋 해시 채움` 커밋 하나로 남긴다(꼬리말 없음). 그래야 이번 실행의 기록이 실행과 함께 커밋된다. 채울 해시가 없어도 log.jsonl이 바뀌었으면 `docs: 작업 기록 갱신` 커밋을 만든다(작업 번호와 `Baton-Task` 꼬리말 없음). 이 커밋의 제목과 본문에는 작업 번호(T03 등)를 쓰지 않는다. stats.mjs가 꼬리말 없이 작업 번호를 적은 커밋을 사람이 고친 것으로 세기 때문이다.
 2. 원격 저장소가 없으면(`git remote`가 비어 있으면) PR 단계는 건너뛰고 "원격 없음, PR 못 만듦"이라고 보고한다.
 3. 있으면 `git push -u origin <브랜치>`를 실행한다. `main`에는 푸시하지 않는다.
-4. `gh pr list --head <브랜치> --json number --jq length`가 0이면(PR 없음) `gh pr create`로 만든다. 제목은 `baton 실행 YYYY-MM-DD: T03~T07`로 쓴다. 본문에는 다음을 넣는다.
+4. `gh pr list --head <브랜치> --json number --jq length`가 0이면(PR 없음) `gh pr create`로 만든다. 제목은 `baton 실행 YYYY-MM-DD (작업 N개)`로 쓴다. 제목에 작업 번호는 넣지 않는다. 본문에는 다음을 넣는다.
    - 작업별 한 줄
    - QA 판정
    - owner-queue에 올린 항목

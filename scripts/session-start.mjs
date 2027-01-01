@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { isMain } from './lib/main.mjs';
 import { nowKst } from './lib/time.mjs';
 
-const IGNORE = ['session.json', 'current.json', 'errors.log', 'serve.log'].join('\n') + '\n';
+const IGNORE = ['session.json', 'current.json', 'errors.log', 'serve.log', 'cpid'].join('\n') + '\n';
 
 export function handle(input, cwd, pluginRoot) {
   const uses = existsSync(join(cwd, 'ROADMAP.md')) || existsSync(join(cwd, '.harness'));

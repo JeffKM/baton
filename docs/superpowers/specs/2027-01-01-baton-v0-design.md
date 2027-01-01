@@ -104,6 +104,7 @@ autopilot  -> 반복: 작업 고르기 -> 구현 위임 -> 시험 -> screen-qa -
 - 세션 시작 훅이 훅 입력의 `session_id`와 `transcript_path`를 `.harness/session.json`에 적는다. `ship-task`가 기록을 남길 때 그 경로의 메인 기록과 `<기록 이름>/subagents/*.jsonl`에서 작업 시작 이후 사용량을 더해 `tokens`를 채운다. 같은 응답이 여러 줄로 나뉘어 기록되므로 `message.id`로 중복을 뺀다. (2027-01-01 구현 계획 작성 중 변경: 종료 훅은 어느 작업이 끝났는지 알 수 없어서)
 - 구독으로 돌리므로 원화 비용 대신 토큰 수를 남긴다.
 - 하네스가 만든 커밋에는 꼬리말 `Baton-Task: T03`을 단다. `human_fix_commits`는 `stats.mjs`가 요약할 때 `git log`에서 같은 작업 번호를 언급하지만 꼬리말이 없는 커밋 수로 센다.
+- (2027-01-01 구현 중 변경) `human_fix_commits`는 기록에 저장하지 않고 `stats.mjs`가 git에서 계산한다. 기록에는 `cache_read_tokens`가 더해졌다.
 - `stats.mjs`가 보여 주는 숫자:
   - 맡긴 작업 수
   - 첫 시도 통과율
@@ -171,6 +172,8 @@ baton/
 
 - 1월 1~2주: baton v0 구현, `scripts/` 시험, 평가 시나리오 작성.
 - 1월 3~4주: baton으로 새 서비스 MVP를 만든다. 완료 기준 1과 2가 여기서 채워진다.
+
+(2027-01-01 구현 중 변경) 스킬마다 시나리오 3~5개는 v0에서 전체 5개로 줄였다(slice 2, prd 1, screen-qa 1, ship-task 1, autopilot 0). 전체 한 번 실행 비용을 10달러 안팎으로 두기 위해서다. autopilot은 평가 대신 실제 사용의 stats 숫자로 잰다.
 
 ## 10. 확인하지 못한 것
 

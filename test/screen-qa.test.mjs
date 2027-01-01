@@ -63,13 +63,13 @@ test('serve.sh는 워치독이 발동하면 124이고 캡처 프로세스까지 
   assert.equal(execSync(`sleep 0.5; pgrep -f "[s]leep ${secs}" || true`, { encoding: 'utf8' }).trim(), '');
 });
 
-test('serve.sh는 포트가 사용 중이면 exit 2', () => {
+test('serve.sh는 포트가 사용 중이면 exit 4', () => {
   const port = freePort();
   const srv = spawn('python3', ['-m', 'http.server', String(port)], { stdio: 'ignore' });
   try {
     execSync(`for i in $(seq 1 50); do lsof -ti tcp:${port} >/dev/null && exit 0; sleep 0.1; done; exit 1`);
     const r = spawnSync('bash', [join(dir, 'serve.sh'), '--port', String(port), '--cmd', 'true', '--', 'true'], { cwd: tmp(), encoding: 'utf8' });
-    assert.equal(r.status, 2);
+    assert.equal(r.status, 4);
     assert.match(r.stdout, /사용 중/);
   } finally { srv.kill('SIGKILL'); }
 });

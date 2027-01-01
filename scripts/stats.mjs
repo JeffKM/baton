@@ -20,7 +20,11 @@ export function countHumanFixes(gitLog, task) {
 
 const rate = (n, d) => (d ? n / d : null);
 
-export function computeStats(records, fixes) {
+export function computeStats(all, fixes) {
+  // 같은 작업을 다시 돌린 기록은 마지막 것만 센다. 대기열에 한 번이라도 갔으면 queued로 친다
+  const last = new Map(all.map((r) => [r.task, r]));
+  const everQueued = new Set(all.filter((r) => r.queued === true).map((r) => r.task));
+  const records = [...last.values()];
   const n = records.length;
   const withTokens = records.filter((r) => typeof r.tokens === 'number');
   return {
@@ -28,7 +32,7 @@ export function computeStats(records, fixes) {
     firstPassRate: rate(records.filter((r) => r.qa_first_pass === true).length, n),
     humanFixRate: rate(records.filter((r) => (fixes[r.task] || 0) > 0).length, n),
     avgTokens: withTokens.length ? Math.round(withTokens.reduce((a, r) => a + r.tokens, 0) / withTokens.length) : null,
-    queuedRate: rate(records.filter((r) => r.queued === true).length, n),
+    queuedRate: rate(records.filter((r) => everQueued.has(r.task)).length, n),
   };
 }
 
@@ -53,7 +57,7 @@ function main() {
   const { records, skipped } = readLog(readFileSync(path, 'utf8'));
   let gitLog = '';
   try {
-    gitLog = execFileSync('git', ['log', '--format=%B%x1e'], { encoding: 'utf8' });
+    gitLog = execFileSync('git', ['log', '--no-merges', '--format=%B%x1e'], { encoding: 'utf8' });
   } catch {
     console.error('git 기록을 읽지 못해 사람이 고친 비율은 0으로 셉니다.');
   }

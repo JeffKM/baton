@@ -35,6 +35,20 @@ test('computeStats는 비율과 평균을 계산한다', () => {
   assert.equal(s.queuedRate, 0.25);
 });
 
+test('computeStats는 같은 작업을 마지막 기록 하나로 센다', () => {
+  const dup = [
+    { task: 'T01', qa_first_pass: false, tokens: null, queued: true },
+    { task: 'T01', qa_first_pass: true, tokens: 1000, queued: false },
+    { task: 'T02', qa_first_pass: true, tokens: 3000, queued: false },
+  ];
+  const s = computeStats(dup, { T01: 1 });
+  assert.equal(s.tasks, 2);
+  assert.equal(s.firstPassRate, 1);
+  assert.equal(s.humanFixRate, 0.5);
+  assert.equal(s.avgTokens, 2000);
+  assert.equal(s.queuedRate, 0.5);
+});
+
 test('computeStats는 기록이 없으면 null', () => {
   const s = computeStats([], {});
   assert.equal(s.tasks, 0);

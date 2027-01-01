@@ -18,4 +18,4 @@ prd → slice → autopilot(구현 위임 → 시험 → screen-qa → ship-task
     /plugin install baton@baton
 
 ## 기록
-작업 하나가 끝날 때마다 `.harness/log.jsonl`에 한 줄이 남습니다. 요약은 `node <baton 경로>/scripts/stats.mjs`로 봅니다. 사람이 고친 커밋은 메시지에 작업 번호만 적고 `Baton-Task:` 꼬리말은 달지 않습니다.
+작업 하나가 끝날 때마다 `.harness/log.jsonl`에 한 줄이 남습니다. 요약은 `node <baton 경로>/scripts/stats.mjs`로 봅니다. 사람이 고친 커밋은 메시지에 작업 번호만 적고 `Baton-Task:` 꼬리말은 달지 않습니다. 병합 커밋이나 rebase 병합은 숫자가 맞게 나오고, squash 병합은 꼬리말이 사라져 숫자가 틀어집니다.

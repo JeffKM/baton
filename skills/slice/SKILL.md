@@ -9,7 +9,7 @@ description: docs/PRD.md를 화면에서 확인되는 작업 조각으로 나눠
 1. `docs/PRD.md`를 읽는다. 없으면 prd 스킬을 먼저 쓰라고 말하고 멈춘다.
 2. `ROADMAP.md`가 있으면 읽는다. 완료된 작업은 그대로 두고, 빠진 작업만 뒤에 번호를 이어 붙인다.
 3. 없으면 `${CLAUDE_PLUGIN_ROOT}/templates/ROADMAP.md` 형식으로 만든다.
-4. `docs/decisions.md`, `docs/owner-queue.md`가 없으면 같은 폴더의 양식으로 만든다.
+4. `docs/decisions.md`, `docs/owner-queue.md`가 없으면 `${CLAUDE_PLUGIN_ROOT}/templates`의 같은 이름 양식으로 만든다. `docs/` 폴더가 없으면 먼저 만든다.
 5. 작업을 나눈다(아래 규칙).
 6. 스스로 검사한다(아래 검사).
 7. `## 지금 위치`의 다음 작업을 첫 대기 작업으로 적고, 최종 갱신 시각을 적는다.
