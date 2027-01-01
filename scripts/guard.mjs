@@ -10,6 +10,8 @@ const PROTECTED = new Set(['main', 'master']);
 const isProtected = (b) => PROTECTED.has(b);
 const ENV_OK = new Set(['.env.example', '.env.sample', '.env.template']);
 const WRAPPERS = new Set(['env', 'command', 'exec', 'nohup', 'time', 'xargs', 'sudo']);
+// 값을 따로 받는 래퍼 옵션: 값까지 건너뛰어야 진짜 프로그램을 찾는다
+const WRAPPER_VALUE_FLAGS = { sudo: ['-u', '-g', '-U', '-h', '-p', '-C', '-r', '-t', '-T'], xargs: ['-n', '-P', '-I', '-L', '-s', '-d', '-E', '-a'] };
 
 // 따옴표를 존중해 명령을 ; && || | 줄바꿈 단위로 나누고 공백으로 쪼갠다. heredoc 본문은 건너뛴다.
 // shortcut: $(..), 변수 치환 안은 보지 않음(bash -c "..."는 재귀로 본다). 필요해지면 제대로 된 셸 파서로 올린다.
@@ -20,6 +22,7 @@ export function splitCommand(cmd) {
   let has = false;
   let q = null;
   const pending = [];
+  segs.bodies = [];
   const endTok = () => { if (has) toks.push(cur); cur = ''; has = false; };
   const endSeg = () => { endTok(); if (toks.length) segs.push(toks); toks = []; };
   for (let i = 0; i < cmd.length; i++) {
@@ -39,13 +42,16 @@ export function splitCommand(cmd) {
       while (pending.length) {
         const { d, dash } = pending.shift();
         let done = false;
+        let body = '';
         while (i + 1 < cmd.length && !done) {
           let e = cmd.indexOf('\n', i + 1);
           if (e === -1) e = cmd.length;
           const line = cmd.slice(i + 1, e);
           i = e;
           done = (dash ? line.trim() : line) === d;
+          if (!done) body += line + '\n';
         }
+        segs.bodies.push(body);
       }
     }
     else if (/\s/.test(c)) endTok();
@@ -64,6 +70,11 @@ const realOf = (p) => {
   try { return join(realpathSync(base), rest); } catch { return p; }
 };
 const tmpRoots = () => ['/tmp', '/private/tmp', tmpdir(), realOf(tmpdir())];
+// ~/.claude 중 계획과 자동 메모리만 쓸 수 있다(설정, CLAUDE.md, 플러그인은 막는다)
+const claudeOk = (rp) => {
+  const r = relative(realOf(join(homedir(), '.claude')), rp);
+  return /^plans\//.test(r) || /^projects\/[^/]+\/memory\//.test(r);
+};
 const under = (root, p) => {
   const r = relative(root, p);
   return r !== '' && !r.startsWith('..') && !isAbsolute(r);
@@ -75,7 +86,7 @@ const inside = (root, p) => {
 };
 const allowedOutside = (p) => {
   const rp = realOf(p);
-  return [...tmpRoots(), realOf(join(homedir(), '.claude'))].some((r) => under(r, rp));
+  return tmpRoots().some((r) => under(r, rp)) || claudeOk(rp);
 };
 
 // ROADMAP.md나 .harness가 있는 가장 가까운 상위 폴더
@@ -96,7 +107,7 @@ function checkRm(args, cwd, root) {
   const force = short.includes('f') || flags.includes('--force');
   if (!rec || !force) return null;
   for (const t of args.filter((a) => !a.startsWith('-'))) {
-    if (/^\$\{?TMPDIR\}?\//.test(t) && !/[`]|\$.*\$/.test(t)) continue;
+    if (/^\$\{?TMPDIR\}?\//.test(t) && !/[`]|\$.*\$/.test(t) && !t.split('/').includes('..')) continue;
     const bad =
       ['/', '*', '**', './*', '.*', './.*', '~'].includes(t) || t.startsWith('~/') ||
       /[$`]/.test(t) ||
@@ -151,13 +162,16 @@ function checkGit(args, branch) {
 }
 
 function checkBash(command, cwd, branch, root) {
-  for (const toks of splitCommand(command)) {
+  const segs = splitCommand(command);
+  let shellSeen = false;
+  for (const toks of segs) {
     let k = 0;
     for (;;) {
       while (k < toks.length && /^\w+=/.test(toks[k])) k++;
       if (k < toks.length && WRAPPERS.has(basename(toks[k]))) {
+        const vf = WRAPPER_VALUE_FLAGS[basename(toks[k])] ?? [];
         k++;
-        while (k < toks.length && (toks[k].startsWith('-') || /^\w+=/.test(toks[k]))) k++;
+        while (k < toks.length && (toks[k].startsWith('-') || /^\w+=/.test(toks[k]))) k += vf.includes(toks[k]) ? 2 : 1;
       } else break;
     }
     if (k >= toks.length) continue;
@@ -168,12 +182,16 @@ function checkBash(command, cwd, branch, root) {
     else if (prog === 'rm') why = checkRm(args, cwd, root);
     else if (prog === 'gh' && args[0] === 'pr' && args[1] === 'merge') why = 'gh pr merge는 막혀 있습니다';
     else if (prog === 'gh' && args[0] === 'api' && args.some((a) => a.includes('/merge'))) why = 'gh api로 병합하는 것은 막혀 있습니다';
+    else if (prog === 'eval') why = checkBash(args.join(' '), cwd, branch, root);
     else if (['bash', 'sh', 'zsh'].includes(prog)) {
+      shellSeen = true;
       const ci = args.findIndex((a) => /^-\w*c\w*$/.test(a));
       if (ci >= 0 && args[ci + 1] !== undefined) why = checkBash(args[ci + 1], cwd, branch, root);
     }
     if (why) return why;
   }
+  // 셸에 먹이는 heredoc이면 본문도 명령이므로 검사한다
+  if (shellSeen) for (const body of segs.bodies) { const why = checkBash(body, cwd, branch, root); if (why) return why; }
   return null;
 }
 

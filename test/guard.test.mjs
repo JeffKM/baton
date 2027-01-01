@@ -62,6 +62,13 @@ const denyBash = [
   ['sh -c \'git reset --hard\'', 'feat'],
   ['gh api -X PUT repos/o/r/pulls/3/merge', 'feat'],
   ['git stash drop', 'feat'],
+  ['rm -rf $TMPDIR/../..', 'feat'],
+  ['eval "git push origin main"', 'feat'],
+  ['bash <<EOF\ngit reset --hard\nEOF', 'feat'],
+  ['cat <<EOF | sh\nrm -rf /\nEOF', 'feat'],
+  ['sudo -u root git reset --hard', 'feat'],
+  ['xargs -n 1 git push --force', 'feat'],
+  ['xargs -I {} rm -rf /', 'feat'],
   ['git stash clear', 'feat'],
   ["cat <<EOF > a.txt\nhi\nEOF\ngit push origin main", 'feat'],
 ];
@@ -93,6 +100,9 @@ const allowBash = [
   ['bash -c "npm test"', 'feat'],
   ['git stash', 'feat'],
   ['git stash pop', 'feat'],
+  ['eval "npm test"', 'feat'],
+  ['bash <<EOF\nnpm test\nEOF', 'feat'],
+  ['sudo -u root ls', 'feat'],
   ['gh api repos/o/r/pulls', 'feat'],
   ["cat <<'EOF' > notes.md\ngit push origin main\nrm -rf /\nEOF\nls", 'feat'],
   ["cat <<-EOF\n\trm -rf /\n\tEOF\nls", 'feat'],
@@ -144,6 +154,12 @@ test('CLI: baton 프로젝트가 아니거나 깨진 입력이면 출력 없이 
   const bad = spawnSync('node', [join(here, '../scripts/guard.mjs')], { input: 'not json', encoding: 'utf8', cwd: plain });
   assert.equal(bad.status, 0);
   assert.equal(bad.stdout, '');
+});
+
+test('~/.claude는 plans와 projects/*/memory만 쓸 수 있다', () => {
+  const c = (f) => check('Write', { file_path: join(homedir(), '.claude', f) }, cwd);
+  assert.equal(c('projects/-x/memory/a.md'), null);
+  for (const f of ['settings.json', 'CLAUDE.md', 'plugins/cache/baton/scripts/guard.mjs', 'projects/-x/other.md']) assert.match(c(f), /밖/);
 });
 
 test('.envrc는 막는다', () => assert.match(check('Write', { file_path: '.envrc' }, cwd), /\.envrc/));
