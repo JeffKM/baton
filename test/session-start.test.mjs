@@ -35,3 +35,10 @@ test('훅은 입력이 깨져도 exit 0으로 규칙을 출력한다', () => {
   assert.match(JSON.parse(out).hookSpecificOutput.additionalContext, /baton 공통 규칙/);
   assert.ok(existsSync(join(cwd, '.harness/errors.log')));
 });
+
+test('errors.log를 쓸 수 없어도(.harness가 파일) exit 0으로 규칙을 출력한다', () => {
+  const cwd = tmp();
+  writeFileSync(join(cwd, '.harness'), 'file');
+  const out = execFileSync('node', [join(pluginRoot, 'scripts/session-start.mjs')], { input: '{broken', cwd, encoding: 'utf8' });
+  assert.match(JSON.parse(out).hookSpecificOutput.additionalContext, /baton 공통 규칙/);
+});

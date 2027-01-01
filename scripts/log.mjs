@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './lib/main.mjs';
 import { nowKst } from './lib/time.mjs';
 import { transcriptFiles, sumUsage } from './lib/transcript.mjs';
 
@@ -86,4 +86,4 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (isMain(import.meta.url)) main(process.argv.slice(2));

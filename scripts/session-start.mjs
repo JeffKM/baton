@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, appendFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './lib/main.mjs';
 import { nowKst } from './lib/time.mjs';
 
 const IGNORE = ['session.json', 'current.json', 'errors.log', 'serve.log'].join('\n') + '\n';
@@ -28,11 +29,11 @@ async function main() {
     console.log(JSON.stringify(handle(JSON.parse(raw), cwd, pluginRoot)));
   } catch (e) {
     // 훅 실패로 세션 시작을 막지 않는다. 규칙만이라도 넣는다
-    if (existsSync(join(cwd, '.harness'))) appendFileSync(join(cwd, '.harness/errors.log'), `${nowKst()} session-start: ${e.message}\n`);
+    try { if (existsSync(join(cwd, '.harness'))) appendFileSync(join(cwd, '.harness/errors.log'), `${nowKst()} session-start: ${e.message}\n`); } catch {}
     let rules = '';
     try { rules = readFileSync(join(pluginRoot, 'rules/baton-rules.md'), 'utf8'); } catch {}
     console.log(JSON.stringify(output(rules)));
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();

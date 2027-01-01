@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from './lib/main.mjs';
 
 export function readLog(text) {
   const records = [];
@@ -61,4 +61,4 @@ function main() {
   console.log(renderTable(computeStats(records, fixes), skipped));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (isMain(import.meta.url)) main();
