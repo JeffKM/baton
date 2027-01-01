@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readLog, countHumanFixes, computeStats, renderTable } from '../scripts/stats.mjs';
+
+const recs = [
+  { task: 'T01', qa_first_pass: true, tokens: 1000, queued: false },
+  { task: 'T02', qa_first_pass: false, tokens: 3000, queued: false },
+  { task: 'T03', qa_first_pass: false, tokens: null, queued: true },
+  { task: 'T04', qa_first_pass: true, tokens: 2000, queued: false },
+];
+
+test('readLog는 깨진 줄과 빈 줄을 건너뛰고 센다', () => {
+  const text = JSON.stringify(recs[0]) + '\n{broken\n\n' + JSON.stringify(recs[1]) + '\n';
+  const r = readLog(text);
+  assert.equal(r.records.length, 2);
+  assert.equal(r.skipped, 1);
+});
+
+test('countHumanFixes는 꼬리말 없는 커밋만 센다', () => {
+  const log = [
+    'feat: T02 결과 화면\n\nBaton-Task: T02\n',
+    'fix: T02 버튼 색 수정\n',
+    'fix: T020 다른 작업\n',
+    'docs: 정리\n',
+  ].join('\x1e');
+  assert.equal(countHumanFixes(log, 'T02'), 1);
+});
+
+test('computeStats는 비율과 평균을 계산한다', () => {
+  const s = computeStats(recs, { T02: 1 });
+  assert.equal(s.tasks, 4);
+  assert.equal(s.firstPassRate, 0.5);
+  assert.equal(s.humanFixRate, 0.25);
+  assert.equal(s.avgTokens, 2000);
+  assert.equal(s.queuedRate, 0.25);
+});
+
+test('computeStats는 같은 작업을 마지막 기록 하나로 센다', () => {
+  const dup = [
+    { task: 'T01', qa_first_pass: false, tokens: null, queued: true },
+    { task: 'T01', qa_first_pass: true, tokens: 1000, queued: false },
+    { task: 'T02', qa_first_pass: true, tokens: 3000, queued: false },
+  ];
+  const s = computeStats(dup, { T01: 1 });
+  assert.equal(s.tasks, 2);
+  assert.equal(s.firstPassRate, 1);
+  assert.equal(s.humanFixRate, 0.5);
+  assert.equal(s.avgTokens, 2000);
+  assert.equal(s.queuedRate, 0.5);
+});
+
+test('computeStats는 기록이 없으면 null', () => {
+  const s = computeStats([], {});
+  assert.equal(s.tasks, 0);
+  assert.equal(s.firstPassRate, null);
+  assert.equal(s.avgTokens, null);
+});
+
+test('renderTable은 한국어 표와 건너뛴 줄 수를 보여 준다', () => {
+  const out = renderTable(computeStats(recs, { T02: 1 }), 1);
+  assert.match(out, /맡긴 작업\s+\|\s+4/);
+  assert.match(out, /첫 시도 통과율\s+\|\s+50%/);
+  assert.match(out, /건너뛴 줄 1/);
+});
