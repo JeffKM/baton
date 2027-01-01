@@ -46,6 +46,7 @@ export function finishTask(root, opts) {
     cache_read_tokens: usage ? usage.cacheRead : null,
     model_split: usage ? usage.modelSplit : null,
     queued: opts.queued,
+    mode: opts.mode ?? null,
     commit: opts.commit,
   };
   appendFileSync(h(root, 'log.jsonl'), JSON.stringify(rec) + '\n');
@@ -65,11 +66,13 @@ function main(argv) {
         'qa-attempts': { type: 'string' },
         tests: { type: 'string' },
         commit: { type: 'string' },
+        mode: { type: 'string' },
         queued: { type: 'boolean', default: false },
       },
     });
     if (cmd === 'start') return console.log(JSON.stringify(startTask(root, v.task)));
     if (cmd === 'finish') {
+      if (v.mode !== undefined && !['confirm', 'auto'].includes(v.mode)) throw new Error(`--mode는 confirm 또는 auto여야 합니다: ${v.mode}`);
       const rec = finishTask(root, {
         task: v.task,
         qaFirstPass: v['qa-first-pass'] === 'true',
@@ -77,6 +80,7 @@ function main(argv) {
         tests: v.tests ?? '',
         commit: v.commit ?? '',
         queued: v.queued,
+        mode: v.mode ?? null,
       });
       return console.log(JSON.stringify(rec));
     }

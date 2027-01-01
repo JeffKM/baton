@@ -11,7 +11,12 @@
 요청 기록 10,113건을 분석해 보니 커밋과 PR(슬래시 명령 300번 이상), 화면 확인(403건), "이어서 진행해줘"(약 170번), PRD와 작업 분해(150건)를 반복하고 있었습니다. 같은 설정 묶음을 프로젝트마다 복사하다 보니 복사본끼리 내용이 달라졌습니다.
 
 ## 흐름
-prd → slice → autopilot(구현 위임 → 시험 → screen-qa → ship-task)을 반복합니다. 스킬끼리는 docs/PRD.md, ROADMAP.md, docs/decisions.md, docs/owner-queue.md 파일로 일을 넘깁니다.
+prd → slice → run(구현 위임 → 시험 → screen-qa → ship-task)을 반복합니다. run에는 두 모드가 있습니다.
+
+- 확인 모드(기본, "진행해줘"): 작업 시작 전, 제품 판단, 커밋 전, 푸시와 PR 전에 묻고 갑니다. 내용을 보면서 직접 결정하고 싶을 때 씁니다.
+- 자동 모드("자동으로 쭉 진행해줘", `/baton:run 자동`): 사람 없이 끝까지 갑니다. 판단이 필요한 것은 owner-queue에 쌓아 두므로 자리를 비울 때 씁니다.
+
+스킬끼리는 docs/PRD.md, ROADMAP.md, docs/decisions.md, docs/owner-queue.md 파일로 일을 넘깁니다.
 
 ## 설치
     /plugin marketplace add JeffKM/baton
