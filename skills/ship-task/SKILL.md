@@ -41,11 +41,11 @@ description: 끝난 작업 하나를 커밋하고 ROADMAP과 기록을 갱신한
 2. ROADMAP 상태는 autopilot이 `보류`로 바꾼다.
 3. 기록만 남긴다.
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/log.mjs" finish --task T03 --qa-first-pass false --qa-attempts <n> --tests <통과/전체> --commit "" --queued
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/log.mjs" finish --task T03 --qa-first-pass false --qa-attempts <시도 수> --tests <통과/전체> --commit "" --queued
    ```
 
 ## 실행이 끝날 때 (autopilot이 멈출 때 한 번)
-1. ROADMAP 작업 기록 표에 남은 `(커밋 후 채움)`을 각 작업의 커밋 해시로 바꾼다. 해시는 `git log --format='%h %(trailers:key=Baton-Task,valueonly)'`에서 작업 번호로 찾는다. 바꾼 것이 있으면 `docs: 작업 기록 커밋 해시 채움` 커밋 하나로 남긴다(꼬리말 없음). 이 커밋의 제목과 본문에는 작업 번호(T03 등)를 쓰지 않는다. stats.mjs가 꼬리말 없이 작업 번호를 적은 커밋을 사람이 고친 것으로 세기 때문이다.
+1. ROADMAP 작업 기록 표에 남은 `(커밋 후 채움)`을 각 작업의 커밋 해시로 바꾼다. 해시는 `git log --format='%h %(trailers:key=Baton-Task,valueonly)'`에서 작업 번호로 찾는다. 바꾼 것이 있으면 `.harness/log.jsonl`도 함께 `git add`해서 `docs: 작업 기록 커밋 해시 채움` 커밋 하나로 남긴다(꼬리말 없음). 그래야 이번 실행의 기록이 실행과 함께 커밋된다. 채울 해시가 없어도 log.jsonl이 바뀌었으면 `docs: 작업 기록 갱신` 커밋을 만든다(작업 번호와 `Baton-Task` 꼬리말 없음). 이 커밋의 제목과 본문에는 작업 번호(T03 등)를 쓰지 않는다. stats.mjs가 꼬리말 없이 작업 번호를 적은 커밋을 사람이 고친 것으로 세기 때문이다.
 2. 원격 저장소가 없으면(`git remote`가 비어 있으면) PR 단계는 건너뛰고 "원격 없음, PR 못 만듦"이라고 보고한다.
 3. 있으면 `git push -u origin <브랜치>`를 실행한다. `main`에는 푸시하지 않는다.
 4. `gh pr list --head <브랜치> --json number --jq length`가 0이면(PR 없음) `gh pr create`로 만든다. 제목은 `baton 실행 YYYY-MM-DD: T03~T07`로 쓴다. 본문에는 다음을 넣는다.
