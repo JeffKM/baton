@@ -2,6 +2,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { isMain } from './lib/main.mjs';
+import { join } from 'node:path';
+import { stateDir } from './state.mjs';
 
 export function readLog(text) {
   const records = [];
@@ -72,18 +74,28 @@ export function renderTable(s, skipped, blocks = 0) {
   return lines.join('\n');
 }
 
+// fix 줄(사람이 고쳤다는 기록)은 작업 수에서 빼고 작업별 고친 횟수로 센다
+export function splitFixes(all) {
+  const fixes = {};
+  for (const r of all) if (r.type === 'fix') fixes[r.task] = (fixes[r.task] || 0) + 1;
+  return { records: all.filter((r) => r.type !== 'fix'), logFixes: fixes };
+}
+
 function main() {
-  const path = '.harness/log.jsonl';
-  if (!existsSync(path)) return console.log('기록이 없습니다: .harness/log.jsonl');
-  const { records, skipped } = readLog(readFileSync(path, 'utf8'));
+  const base = stateDir(process.cwd());
+  const path = join(base, '.harness/log.jsonl');
+  if (!existsSync(path)) return console.log(`기록이 없습니다: ${path}`);
+  const read = readLog(readFileSync(path, 'utf8'));
+  const { records, logFixes } = splitFixes(read.records);
+  const { skipped } = read;
   let gitLog = '';
   try {
     gitLog = execFileSync('git', ['log', '--no-merges', '--format=%B%x1e'], { encoding: 'utf8' });
   } catch {
     console.error('git 기록을 읽지 못해 사람이 고친 비율은 0으로 셉니다.');
   }
-  const fixes = Object.fromEntries(records.map((r) => [r.task, countHumanFixes(gitLog, r.task)]));
-  const bp = '.harness/blocks.jsonl';
+  const fixes = Object.fromEntries(records.map((r) => [r.task, countHumanFixes(gitLog, r.task) + (logFixes[r.task] || 0)]));
+  const bp = join(base, '.harness/blocks.jsonl');
   const blocks = existsSync(bp) ? readLog(readFileSync(bp, 'utf8')).records.length : 0;
   console.log(renderTable(computeStats(records, fixes), skipped, blocks));
 }

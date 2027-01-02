@@ -1,5 +1,11 @@
 # 변경 기록
 
+## 1.1.0 (2027-01-02)
+
+- 외부 기록 모드(`scripts/state.mjs init`): baton 문서와 기록을 `~/.baton/projects/<이름>/`에 두고 저장소에는 `.git/baton-external` 표시만 남김
+- 외부 기록 모드 저장소에서 안전 훅이 Claude 꼬리말, Baton-Task, Generated with Claude Code가 든 커밋과 PR, `baton/` 브랜치를 막음
+- `log.mjs fix --task <Tnn>`: 꼬리말 없이 사람이 고친 작업을 기록, `stats.mjs`가 함께 셈
+
 ## 1.0.0 (2027-01-02)
 
 처음으로 버전을 붙인 판입니다.

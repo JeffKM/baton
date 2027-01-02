@@ -6,7 +6,7 @@ description: 끝난 작업 하나를 커밋하고 ROADMAP과 기록을 갱신한
 # ship-task: 작업 마무리
 
 ## 커밋하기 전에 항상
-현재 브랜치 이름이 `baton/run-`으로 시작하지 않으면, 지금 HEAD에서 `baton/run-$(date +%Y%m%d)` 브랜치를 만들어 넘어간다(`git switch -c baton/run-$(date +%Y%m%d)`). 같은 이름이 이미 있으면 `git switch baton/run-$(date +%Y%m%d)`로 넘어간다. 그래서 푸시는 항상 `baton/run-*` 브랜치에서만 일어난다.
+현재 브랜치 이름이 `baton/run-`으로 시작하지 않으면, 지금 HEAD에서 `baton/run-$(date +%Y%m%d)` 브랜치를 만들어 넘어간다(`git switch -c baton/run-$(date +%Y%m%d)`). 같은 이름이 이미 있으면 `git switch baton/run-$(date +%Y%m%d)`로 넘어간다. 그래서 푸시는 항상 `baton/run-*` 브랜치에서만 일어난다. 외부 기록 모드(baton 규칙 11)면 `baton/run-` 대신 `work/`를 쓰고, 커밋 꼬리말과 기록 커밋도 규칙 11을 따른다.
 
 ## 모드
 run이 모드를 알려 준다. 자동 모드는 사용자에게 묻지 않고 이 문서를 그대로 따른다. 아래 "확인 모드:"로 표시한 멈춤은 run의 확인 모드에서 불렀고 run의 ③ 승인을 아직 받지 않았을 때, 또는 요청만으로 무엇을 커밋할지 정해지지 않았을 때만 적용한다.
