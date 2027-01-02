@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { isMain } from './lib/main.mjs';
 import { nowKst } from './lib/time.mjs';
@@ -10,11 +11,29 @@ const TASK_RE = /^T\d{2,}$/;
 const h = (root, f) => join(root, '.harness', f);
 const readJson = (p) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
 
-export function startTask(root, task) {
+// 세션을 다른 폴더에서 시작해 SessionStart 훅이 session.json을 못 쓴 경우, 세션 id 환경 변수로 기록 파일을 찾는다
+export function findTranscript(env) {
+  const id = env.CLAUDE_CODE_SESSION_ID;
+  if (!id || !/^[\w-]+$/.test(id)) return null;
+  const projects = join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
+  if (!existsSync(projects)) return null;
+  for (const d of readdirSync(projects)) {
+    const p = join(projects, d, `${id}.jsonl`);
+    if (existsSync(p)) return { session_id: id, transcript_path: p };
+  }
+  return null;
+}
+
+export function startTask(root, task, env = process.env) {
   if (!TASK_RE.test(task)) throw new Error(`작업 번호 형식이 아닙니다: ${task}`);
   mkdirSync(join(root, '.harness'), { recursive: true });
   if (!existsSync(h(root, 'session.json'))) {
-    appendFileSync(h(root, 'errors.log'), `${nowKst()} log.mjs: session.json 없음: 토큰을 셀 수 없음. 새 세션에서 다시 시작하면 셉니다\n`);
+    const found = findTranscript(env);
+    if (found) {
+      writeFileSync(h(root, 'session.json'), JSON.stringify({ ...found, at: nowKst(), source: 'env' }));
+    } else {
+      appendFileSync(h(root, 'errors.log'), `${nowKst()} log.mjs: session.json 없음: 토큰을 셀 수 없음. 새 세션에서 다시 시작하면 셉니다\n`);
+    }
   }
   const cur = { task, start: nowKst() };
   writeFileSync(h(root, 'current.json'), JSON.stringify(cur));
