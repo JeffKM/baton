@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { isMain } from './lib/main.mjs';
 import { nowKst } from './lib/time.mjs';
 import { transcriptFiles, sumUsage } from './lib/transcript.mjs';
+import { stateDir } from './state.mjs';
 
 const TASK_RE = /^T\d{2,}$/;
 const h = (root, f) => join(root, '.harness', f);
@@ -74,8 +75,17 @@ export function finishTask(root, opts) {
   return rec;
 }
 
+// 작업을 끝낸 뒤 사람이 그 작업의 결과를 고쳤다는 기록. 커밋 꼬리말을 쓸 수 없는 외부 기록 모드에서 쓴다
+export function recordFix(root, task) {
+  if (!TASK_RE.test(task ?? '')) throw new Error(`--task는 T01 같은 작업 번호여야 합니다: ${task}`);
+  mkdirSync(join(root, '.harness'), { recursive: true });
+  const rec = { type: 'fix', task, at: nowKst() };
+  appendFileSync(h(root, 'log.jsonl'), JSON.stringify(rec) + '\n');
+  return rec;
+}
+
 function main(argv) {
-  const root = process.cwd();
+  const root = stateDir(process.cwd());
   try {
     const [cmd, ...rest] = argv;
     const { values: v } = parseArgs({
@@ -106,7 +116,8 @@ function main(argv) {
       });
       return console.log(JSON.stringify(rec));
     }
-    throw new Error(`알 수 없는 명령: ${cmd}. start 또는 finish`);
+    if (cmd === 'fix') return console.log(JSON.stringify(recordFix(root, v.task)));
+    throw new Error(`알 수 없는 명령: ${cmd}. start, finish, fix`);
   } catch (e) {
     // 기록 실패가 작업을 막지 않게 exit 0으로 끝낸다
     try {

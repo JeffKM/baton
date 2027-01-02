@@ -4,18 +4,23 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './lib/main.mjs';
 import { nowKst } from './lib/time.mjs';
+import { externalState } from './state.mjs';
 
 const IGNORE = ['session.json', 'current.json', 'errors.log', 'serve.log', 'cpid'].join('\n') + '\n';
 
 export function handle(input, cwd, pluginRoot) {
-  const uses = existsSync(join(cwd, 'ROADMAP.md')) || existsSync(join(cwd, '.harness'));
+  const ext = externalState(cwd);
+  const base = ext ? ext.state : cwd;
+  const uses = ext || existsSync(join(cwd, 'ROADMAP.md')) || existsSync(join(cwd, '.harness'));
   if (uses && input?.transcript_path) {
-    mkdirSync(join(cwd, '.harness'), { recursive: true });
-    writeFileSync(join(cwd, '.harness/session.json'),
+    mkdirSync(join(base, '.harness'), { recursive: true });
+    writeFileSync(join(base, '.harness/session.json'),
       JSON.stringify({ session_id: input.session_id, transcript_path: input.transcript_path, at: nowKst() }));
-    writeFileSync(join(cwd, '.harness/.gitignore'), IGNORE);
+    if (!ext) writeFileSync(join(base, '.harness/.gitignore'), IGNORE);
   }
-  return output(readFileSync(join(pluginRoot, 'rules/baton-rules.md'), 'utf8'));
+  let rules = readFileSync(join(pluginRoot, 'rules/baton-rules.md'), 'utf8');
+  if (ext) rules += `\n## 이 세션: 외부 기록 모드\n저장소 ${ext.repo}는 외부 기록 모드다. 상태 폴더는 ${ext.state}다. 규칙 11을 따른다.\n`;
+  return output(rules);
 }
 
 const output = (ctx) => ({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: ctx } });

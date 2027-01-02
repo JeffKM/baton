@@ -1,7 +1,7 @@
 {
   "name": "baton",
   "description": "계획, 자율 진행, 화면 QA, 커밋과 기록을 한 흐름으로 묶고 작업마다 숫자를 남기는 개인 개발 하네스",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": { "name": "JeffKM" },
   "repository": "https://github.com/JeffKM/baton",
   "license": "MIT",

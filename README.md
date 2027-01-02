@@ -24,6 +24,9 @@ prd → slice → run(구현 위임 → 시험 → screen-qa → ship-task)을 �
 
 baton 프로젝트에서는 안전 훅이 main 푸시, 강제 푸시, 프로젝트 밖이나 전체 `rm -rf` 같은 위험한 명령을 막습니다. 세션을 다른 폴더에서 시작해도 명령이 `cd`나 `git -C`로 baton 프로젝트에 들어가면 막습니다. 정말 필요한 일이면 사용자가 직접 실행합니다.
 
+## 외부 기록 모드
+회사 저장소나 기존 프로젝트처럼 baton 파일을 저장소에 넣을 수 없을 때 씁니다. 저장소에서 `node <baton 경로>/scripts/state.mjs init`을 한 번 실행하면 PRD, ROADMAP, 결정 기록, 작업 기록이 `~/.baton/projects/<이름>/`에 쌓이고, 저장소에는 git이 추적하지 않는 `.git/baton-external` 표시 하나만 남습니다. 커밋에는 `Baton-Task:`나 Claude 꼬리말을 달지 않고, 안전 훅이 그런 흔적과 `baton/` 브랜치를 막습니다. 사람이 고친 작업은 꼬리말 대신 `log.mjs fix --task <Tnn>` 기록으로 셉니다.
+
 ## 설치
     /plugin marketplace add JeffKM/baton
     /plugin install baton@baton

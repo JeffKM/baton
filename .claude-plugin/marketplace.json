@@ -1,13 +1,13 @@
 {
   "name": "baton",
   "owner": { "name": "JeffKM" },
-  "metadata": { "description": "baton 개인 개발 하네스", "version": "1.0.0" },
+  "metadata": { "description": "baton 개인 개발 하네스", "version": "1.1.0" },
   "plugins": [
     {
       "name": "baton",
       "source": "./",
       "description": "계획, 자율 진행, 화면 QA, 커밋과 기록을 한 흐름으로 묶는 하네스",
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ]
 }

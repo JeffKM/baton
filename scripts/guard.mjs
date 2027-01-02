@@ -5,6 +5,7 @@ import { join, resolve, relative, isAbsolute, basename, dirname } from 'node:pat
 import { tmpdir, homedir } from 'node:os';
 import { isMain } from './lib/main.mjs';
 import { nowKst } from './lib/time.mjs';
+import { externalState, stateDir } from './state.mjs';
 
 const PROTECTED = new Set(['main', 'master']);
 const isProtected = (b) => PROTECTED.has(b);
@@ -86,14 +87,15 @@ const inside = (root, p) => {
 };
 const allowedOutside = (p) => {
   const rp = realOf(p);
-  return tmpRoots().some((r) => under(r, rp)) || claudeOk(rp);
+  return tmpRoots().some((r) => under(r, rp)) || claudeOk(rp) || under(realOf(join(homedir(), '.baton')), rp);
 };
 
-// ROADMAP.md나 .harness가 있는 가장 가까운 상위 폴더
+// ROADMAP.md나 .harness가 있거나 외부 기록 모드 표시가 있는 가장 가까운 상위 폴더
+// shortcut: 표시는 .git 폴더에서만 찾는다. worktree(.git이 파일)에서는 ROADMAP.md가 없으면 못 찾는다
 export function findRoot(cwd) {
   let d = resolve(cwd);
   for (;;) {
-    if (existsSync(join(d, 'ROADMAP.md')) || existsSync(join(d, '.harness'))) return d;
+    if (existsSync(join(d, 'ROADMAP.md')) || existsSync(join(d, '.harness')) || existsSync(join(d, '.git/baton-external'))) return d;
     const up = dirname(d);
     if (up === d) return null;
     d = up;
@@ -225,9 +227,27 @@ function checkBash(command, cwd, branch, root, branchOf) {
 
 // 막을 이유(한국어) 또는 null. branch와 root는 호출자가 넘긴다. root가 null이면 cwd는 baton 프로젝트가 아니고,
 // 명령이 cd로 들어가거나 고치는 파일이 baton 프로젝트 안일 때만 검사한다. branchOf는 cd한 폴더의 브랜치를 읽는다
+// 외부 기록 모드 저장소의 커밋, PR, 브랜치에 남으면 안 되는 흔적
+const TRACE_RE = /Co-Authored-By:\s*Claude|noreply@anthropic\.com|Generated with \[?Claude Code|Baton-Task:/i;
+const WRITES_HISTORY_RE = /\bgit\b[^|;&]*\b(commit|tag|merge|notes)\b|\bgh\s+(pr|release)\b/;
+const BATON_BRANCH_RE = /\bgit\b[^|;&]*\b(switch\s+-[cC]|checkout\s+-[bB]|branch)\s+baton\//;
+
+// shortcut: 세션 폴더 기준으로만 본다. 다른 폴더에서 cd로 들어간 명령과 git commit -F <파일>의 파일 내용은 검사하지 않는다
+export function checkTrace(command, root) {
+  if (!root || !externalState(root)) return null;
+  if (WRITES_HISTORY_RE.test(command) && TRACE_RE.test(command)) {
+    return '외부 기록 모드 저장소의 커밋과 PR에는 Claude 꼬리말, Generated with Claude Code, Baton-Task 같은 흔적을 남기지 않습니다';
+  }
+  if (BATON_BRANCH_RE.test(command)) return '외부 기록 모드 저장소에서는 baton/ 으로 시작하는 브랜치를 만들지 않습니다';
+  return null;
+}
+
 export function check(toolName, toolInput, cwd, branch = null, root = cwd, branchOf = gitBranch) {
   const inp = toolInput ?? {};
-  if (toolName === 'Bash') return checkBash(String(inp.command ?? ''), cwd, branch, root, branchOf);
+  if (toolName === 'Bash') {
+    const command = String(inp.command ?? '');
+    return checkTrace(command, root) ?? checkBash(command, cwd, branch, root, branchOf);
+  }
   if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(toolName)) {
     const raw = inp.file_path ?? inp.notebook_path;
     if (!raw) return null;
@@ -251,8 +271,9 @@ export function check(toolName, toolInput, cwd, branch = null, root = cwd, branc
 export function recordBlock(root, tool, reason) {
   if (!root) return;
   try {
-    mkdirSync(join(root, '.harness'), { recursive: true });
-    appendFileSync(join(root, '.harness/blocks.jsonl'), JSON.stringify({ at: nowKst(), tool, reason }) + '\n');
+    const base = stateDir(root);
+    mkdirSync(join(base, '.harness'), { recursive: true });
+    appendFileSync(join(base, '.harness/blocks.jsonl'), JSON.stringify({ at: nowKst(), tool, reason }) + '\n');
   } catch {}
 }
 
