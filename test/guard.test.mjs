@@ -182,3 +182,40 @@ test('심볼릭 링크로 프로젝트 밖을 가리키면 막는다', () => {
   symlinkSync('/etc', join(dir, 'link'));
   assert.match(check('Write', { file_path: join(dir, 'link/a.txt') }, dir, null, dir), /밖/);
 });
+
+test('baton 프로젝트가 아닌 폴더에서 cd나 git -C로 들어가 main에 푸시하면 막는다', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'baton-outside-'));
+  const proj = mkdtempSync(join(tmpdir(), 'baton-proj-'));
+  writeFileSync(join(proj, 'ROADMAP.md'), '');
+  const branchOf = (d) => (d === proj ? 'main' : 'feat/x');
+  const c = (command) => check('Bash', { command }, outside, null, null, branchOf);
+  assert.match(c(`cd ${proj} && git push origin main`), /main/);
+  assert.match(c(`cd ${proj} && git push`), /main/);
+  assert.match(c(`cd ${proj} && gh pr merge 1 --merge`), /gh pr merge/);
+  assert.match(c(`git -C ${proj} push`), /main/);
+  assert.match(c(`bash -c "cd ${proj} && git reset --hard"`), /reset --hard/);
+  // baton 프로젝트가 아닌 곳은 그대로 통과
+  assert.equal(c('git push origin main'), null);
+  assert.equal(c(`cd ${outside} && git push origin main`), null);
+  assert.equal(c(`cd ${proj} && git status`), null);
+});
+
+test('baton 프로젝트가 아닌 폴더에서 baton 프로젝트의 .env를 고치면 막는다', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'baton-outside-'));
+  const proj = mkdtempSync(join(tmpdir(), 'baton-proj-'));
+  writeFileSync(join(proj, 'ROADMAP.md'), '');
+  assert.match(check('Write', { file_path: join(proj, '.env') }, outside, null, null), /\.env/);
+  assert.equal(check('Write', { file_path: join(outside, 'a.txt') }, outside, null, null), null);
+});
+
+test('CLI: 훅 cwd가 baton 프로젝트가 아니어도 cd한 실제 저장소의 main 푸시를 막는다', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'baton-outside-'));
+  const proj = mkdtempSync(join(tmpdir(), 'baton-proj-'));
+  writeFileSync(join(proj, 'ROADMAP.md'), '');
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: proj });
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: proj });
+  const r = runCli(outside, { tool_name: 'Bash', tool_input: { command: `cd ${proj} && git push origin HEAD` }, cwd: outside });
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
+  const ok = runCli(outside, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: outside });
+  assert.equal(ok.stdout.trim(), '');
+});

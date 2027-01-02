@@ -5,6 +5,8 @@
 ## 숫자
 스킬 평가에서 플러그인을 켰을 때 평균 점수는 0.98, 껐을 때는 0.37입니다(7개 사례, 사례마다 3번씩, 자세한 내용은 evals/RESULTS.md).
 
+결과물 벤치마크(2개 과제, 3번씩, 숨은 시험으로 채점)에서는 켰을 때와 껐을 때 모두 만점이었고, 켰을 때 비용은 약 2.6배였습니다. 차이는 절차에 있습니다. 켰을 때는 작업 브랜치와 작업 기록을 남겼고, 껐을 때는 main에 바로 커밋했습니다(evals/RESULTS.md).
+
 (새 서비스에 적용한 뒤 `node scripts/stats.mjs` 결과를 여기에 붙인다)
 
 ## 왜 만들었나
@@ -18,7 +20,7 @@ prd → slice → run(구현 위임 → 시험 → screen-qa → ship-task)을 �
 
 스킬끼리는 docs/PRD.md, ROADMAP.md, docs/decisions.md, docs/owner-queue.md 파일로 일을 넘깁니다.
 
-baton 프로젝트에서는 안전 훅이 main 푸시, 강제 푸시, 프로젝트 밖이나 전체 `rm -rf` 같은 위험한 명령을 막습니다. 정말 필요한 일이면 사용자가 직접 실행합니다.
+baton 프로젝트에서는 안전 훅이 main 푸시, 강제 푸시, 프로젝트 밖이나 전체 `rm -rf` 같은 위험한 명령을 막습니다. 세션을 다른 폴더에서 시작해도 명령이 `cd`나 `git -C`로 baton 프로젝트에 들어가면 막습니다. 정말 필요한 일이면 사용자가 직접 실행합니다.
 
 ## 설치
     /plugin marketplace add JeffKM/baton

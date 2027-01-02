@@ -161,10 +161,28 @@ function checkGit(args, branch) {
   return null;
 }
 
-function checkBash(command, cwd, branch, root) {
+export const gitBranch = (dir) => {
+  try {
+    return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch { return null; }
+};
+
+const expandHome = (t) => (t === '~' ? homedir() : t.startsWith('~/') ? join(homedir(), t.slice(2)) : t);
+
+// 훅의 cwd가 baton 프로젝트가 아니어도, 명령 안의 cd나 git -C가 baton 프로젝트로 들어가면 그 폴더 기준으로 검사한다
+function checkBash(command, cwd, branch, root, branchOf) {
   const segs = splitCommand(command);
   let shellSeen = false;
   for (const toks of segs) {
+    if (toks[0] === 'cd') {
+      const t = toks.slice(1).find((a) => !a.startsWith('-'));
+      // shortcut: cd - 와 변수 경로는 따라가지 않음(알 수 없는 위치). 필요해지면 셸 상태를 흉내 낸다
+      if (t === undefined || /[$`]/.test(t)) continue;
+      cwd = resolve(cwd, expandHome(t));
+      root = findRoot(cwd);
+      branch = root ? branchOf(cwd) : null;
+      continue;
+    }
     let k = 0;
     for (;;) {
       while (k < toks.length && /^\w+=/.test(toks[k])) k++;
@@ -178,31 +196,44 @@ function checkBash(command, cwd, branch, root) {
     const prog = basename(toks[k]);
     const args = toks.slice(k + 1);
     let why = null;
-    if (prog === 'git') why = checkGit(args, branch);
-    else if (prog === 'rm') why = checkRm(args, cwd, root);
-    else if (prog === 'gh' && args[0] === 'pr' && args[1] === 'merge') why = 'gh pr merge는 막혀 있습니다';
-    else if (prog === 'gh' && args[0] === 'api' && args.some((a) => a.includes('/merge'))) why = 'gh api로 병합하는 것은 막혀 있습니다';
-    else if (prog === 'eval') why = checkBash(args.join(' '), cwd, branch, root);
+    let segRoot = root;
+    let segBranch = branch;
+    if (prog === 'git') {
+      const ci = args.indexOf('-C');
+      if (ci >= 0 && args[ci + 1] !== undefined) {
+        const dir = resolve(cwd, expandHome(args[ci + 1]));
+        const r = findRoot(dir);
+        if (r) { segRoot = r; segBranch = branchOf(dir); }
+      }
+    }
+    if (prog === 'git') why = segRoot ? checkGit(args, segBranch) : null;
+    else if (prog === 'rm') why = root ? checkRm(args, cwd, root) : null;
+    else if (prog === 'gh' && args[0] === 'pr' && args[1] === 'merge') why = root ? 'gh pr merge는 막혀 있습니다' : null;
+    else if (prog === 'gh' && args[0] === 'api' && args.some((a) => a.includes('/merge'))) why = root ? 'gh api로 병합하는 것은 막혀 있습니다' : null;
+    else if (prog === 'eval') why = checkBash(args.join(' '), cwd, branch, root, branchOf);
     else if (['bash', 'sh', 'zsh'].includes(prog)) {
       shellSeen = true;
       const ci = args.findIndex((a) => /^-\w*c\w*$/.test(a));
-      if (ci >= 0 && args[ci + 1] !== undefined) why = checkBash(args[ci + 1], cwd, branch, root);
+      if (ci >= 0 && args[ci + 1] !== undefined) why = checkBash(args[ci + 1], cwd, branch, root, branchOf);
     }
     if (why) return why;
   }
   // 셸에 먹이는 heredoc이면 본문도 명령이므로 검사한다
-  if (shellSeen) for (const body of segs.bodies) { const why = checkBash(body, cwd, branch, root); if (why) return why; }
+  if (shellSeen) for (const body of segs.bodies) { const why = checkBash(body, cwd, branch, root, branchOf); if (why) return why; }
   return null;
 }
 
-// 순수 함수(파일 시스템은 경로 판정에만 읽음): 막을 이유(한국어) 또는 null. branch와 root는 호출자가 넘긴다
-export function check(toolName, toolInput, cwd, branch = null, root = cwd) {
+// 막을 이유(한국어) 또는 null. branch와 root는 호출자가 넘긴다. root가 null이면 cwd는 baton 프로젝트가 아니고,
+// 명령이 cd로 들어가거나 고치는 파일이 baton 프로젝트 안일 때만 검사한다. branchOf는 cd한 폴더의 브랜치를 읽는다
+export function check(toolName, toolInput, cwd, branch = null, root = cwd, branchOf = gitBranch) {
   const inp = toolInput ?? {};
-  if (toolName === 'Bash') return checkBash(String(inp.command ?? ''), cwd, branch, root);
+  if (toolName === 'Bash') return checkBash(String(inp.command ?? ''), cwd, branch, root, branchOf);
   if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(toolName)) {
     const raw = inp.file_path ?? inp.notebook_path;
     if (!raw) return null;
     const p = resolve(cwd, raw);
+    root = root ?? findRoot(dirname(p));
+    if (!root) return null;
     const name = basename(p);
     // shortcut: Bash 리다이렉트(> .env)는 검사하지 않음. 필요해지면 redirect 파싱을 더한다.
     if (name === '.envrc' || ((name === '.env' || name.startsWith('.env.')) && !ENV_OK.has(name))) {
@@ -231,13 +262,7 @@ async function main() {
     const input = JSON.parse(raw);
     cwd = input.cwd || cwd;
     const root = findRoot(cwd);
-    if (!root) return;
-    let branch = null;
-    if (input.tool_name === 'Bash') {
-      try {
-        branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      } catch {}
-    }
+    const branch = root && input.tool_name === 'Bash' ? gitBranch(cwd) : null;
     const why = check(input.tool_name, input.tool_input, cwd, branch, root);
     if (why) console.log(JSON.stringify(deny(why)));
   } catch (e) {
