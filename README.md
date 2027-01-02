@@ -1,5 +1,7 @@
 # baton
 
+![test](https://github.com/JeffKM/baton/actions/workflows/test.yml/badge.svg)
+
 내가 실제로 반복하던 개발 흐름을 Claude Code 플러그인 하나로 묶은 개인 하네스입니다. 작업마다 숫자를 남겨, 하네스가 얼마나 일을 대신했는지 보여 줍니다.
 
 ## 숫자
@@ -27,4 +29,4 @@ baton 프로젝트에서는 안전 훅이 main 푸시, 강제 푸시, 프로젝�
     /plugin install baton@baton
 
 ## 기록
-작업 하나가 끝날 때마다 `.harness/log.jsonl`에 한 줄이 남습니다. 요약은 `node <baton 경로>/scripts/stats.mjs`로 봅니다. 사람이 고친 커밋은 메시지에 작업 번호만 적고 `Baton-Task:` 꼬리말은 달지 않습니다. 병합 커밋이나 rebase 병합은 숫자가 맞게 나오고, squash 병합은 꼬리말이 사라져 숫자가 틀어집니다.
+작업 하나가 끝날 때마다 `.harness/log.jsonl`에 한 줄이 남습니다. 안전 훅이 막은 일은 `.harness/blocks.jsonl`에 이유만 한 줄씩 남습니다(명령 원문은 남기지 않음). 요약은 `node <baton 경로>/scripts/stats.mjs`로 봅니다. 맡긴 작업, 첫 시도 통과율, 사람이 고친 비율, 작업당 토큰, owner-queue로 간 비율에 더해 커밋 전에 잡은 실패, 작업 범위 밖에서 찾은 사실 오류, 안전 훅이 막은 명령을 셉니다. 사람이 고친 커밋은 메시지에 작업 번호만 적고 `Baton-Task:` 꼬리말은 달지 않습니다. 병합 커밋이나 rebase 병합은 숫자가 맞게 나오고, squash 병합은 꼬리말이 사라져 숫자가 틀어집니다.

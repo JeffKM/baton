@@ -113,3 +113,11 @@ test('CLI는 --mode 값을 기록하고 잘못된 값은 기록 없이 exit 0', 
   assert.equal(readFileSync(join(root, '.harness/log.jsonl'), 'utf8').trim().split('\n').length, 1);
   assert.match(readFileSync(join(root, '.harness/errors.log'), 'utf8'), /mode/);
 });
+
+test('finish는 찾은 사실 오류 수를 남기고, 없으면 0', () => {
+  const a = mkdtempSync(join(tmpdir(), 'baton-log-'));
+  startTask(a, 'T03', {});
+  assert.equal(finishTask(a, { ...opts, facts: 2 }).facts_found, 2);
+  startTask(a, 'T03', {});
+  assert.equal(finishTask(a, opts).facts_found, 0);
+});

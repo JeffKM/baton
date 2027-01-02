@@ -42,9 +42,9 @@ run이 모드를 알려 준다. 자동 모드는 사용자에게 묻지 않고 �
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/log.mjs" finish --task T03 \
      --qa-first-pass <true|false> --qa-attempts <n> --tests 12/12 --commit <짧은 해시> \
-     --mode <confirm|auto>
+     --mode <confirm|auto> --facts <n>
    ```
-   `--tests`는 통과 수/전체 수다. log.mjs가 stderr에 `baton 기록 실패` 경고를 내면 작업은 계속하되, 최종 보고에 그 경고를 적는다.
+   `--tests`는 통과 수/전체 수다. `--facts`는 run 2의 3에서 찾은 수용 기준 밖 사실 오류 수다(없으면 0). log.mjs가 stderr에 `baton 기록 실패` 경고를 내면 작업은 계속하되, 최종 보고에 그 경고를 적는다.
 
 ## 작업을 보류할 때 (run이 3회 실패나 권한 필요로 넘길 때)
 1. 위 "작업을 마칠 때"의 2~5단계는 하지 않는다. ROADMAP 완료 처리, `git add`, 커밋, 작업 기록 줄 추가 모두 없다.
@@ -56,7 +56,7 @@ run이 모드를 알려 준다. 자동 모드는 사용자에게 묻지 않고 �
 
 ## 실행이 끝날 때 (run이 멈출 때 한 번)
 0. 위 "커밋하기 전에 항상"을 따른다.
-1. ROADMAP 작업 기록 표에 남은 `(커밋 후 채움)`을 각 작업의 커밋 해시로 바꾼다. 해시는 `git log --format='%h %(trailers:key=Baton-Task,valueonly)'`에서 작업 번호로 찾는다. 한 작업에 `Baton-Task:` 커밋이 여럿이면 가장 최근 것을 쓴다. 바꾼 것이 있으면 `.harness/log.jsonl`도 함께 `git add`해서 `docs: 작업 기록 커밋 해시 채움` 커밋 하나로 남긴다(꼬리말 없음). 그래야 이번 실행의 기록이 실행과 함께 커밋된다. 채울 해시가 없어도 log.jsonl이 바뀌었으면 `docs: 작업 기록 갱신` 커밋을 만든다(작업 번호와 `Baton-Task` 꼬리말 없음). 이 커밋의 제목과 본문에는 작업 번호(T03 등)를 쓰지 않는다. stats.mjs가 꼬리말 없이 작업 번호를 적은 커밋을 사람이 고친 것으로 세기 때문이다.
+1. ROADMAP 작업 기록 표에 남은 `(커밋 후 채움)`을 각 작업의 커밋 해시로 바꾼다. 해시는 `git log --format='%h %(trailers:key=Baton-Task,valueonly)'`에서 작업 번호로 찾는다. 한 작업에 `Baton-Task:` 커밋이 여럿이면 가장 최근 것을 쓴다. 바꾼 것이 있으면 `.harness/log.jsonl`과 `.harness/blocks.jsonl`(있으면)도 함께 `git add`해서 `docs: 작업 기록 커밋 해시 채움` 커밋 하나로 남긴다(꼬리말 없음). 그래야 이번 실행의 기록이 실행과 함께 커밋된다. 채울 해시가 없어도 두 파일 중 하나라도 바뀌었으면 `docs: 작업 기록 갱신` 커밋을 만든다(작업 번호와 `Baton-Task` 꼬리말 없음). 이 커밋의 제목과 본문에는 작업 번호(T03 등)를 쓰지 않는다. stats.mjs가 꼬리말 없이 작업 번호를 적은 커밋을 사람이 고친 것으로 세기 때문이다.
 2. 확인 모드: 푸시와 PR 만들기 전에 여기서 멈추고 묻는다. 푸시할 브랜치, 작업 N개, PR 제목 초안을 보이고 "푸시하고 PR을 만들까요?"라고 묻는다(보기: 푸시하고 PR 만들기(추천), 푸시만, 하지 않기). 승인받기 전에는 `git push`도 `gh pr create`도 하지 않는다. 1번의 커밋은 승인과 무관하게 한다. 이 커밋은 기록 정리뿐이라서다.
 3. 원격 저장소가 없으면(`git remote`가 비어 있으면) PR 단계는 건너뛰고 "원격 없음, PR 못 만듦"이라고 보고한다.
 4. 있으면 `git push -u origin <브랜치>`를 실행한다. `main`에는 푸시하지 않는다.

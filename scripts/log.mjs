@@ -65,6 +65,7 @@ export function finishTask(root, opts) {
     cache_read_tokens: usage ? usage.cacheRead : null,
     model_split: usage ? usage.modelSplit : null,
     queued: opts.queued,
+    facts_found: opts.facts ?? 0,
     mode: opts.mode ?? null,
     commit: opts.commit,
   };
@@ -86,6 +87,7 @@ function main(argv) {
         tests: { type: 'string' },
         commit: { type: 'string' },
         mode: { type: 'string' },
+        facts: { type: 'string' },
         queued: { type: 'boolean', default: false },
       },
     });
@@ -100,6 +102,7 @@ function main(argv) {
         commit: v.commit ?? '',
         queued: v.queued,
         mode: v.mode ?? null,
+        facts: Number(v.facts ?? 0),
       });
       return console.log(JSON.stringify(rec));
     }
