@@ -14,7 +14,7 @@ const opts = { task: 'T03', qaFirstPass: false, qaAttempts: 2, tests: '12/12', c
 
 test('start 후 finish는 기록 한 줄을 남기고 current.json을 지운다', () => {
   const root = tmp();
-  startTask(root, 'T03');
+  startTask(root, 'T03', {});
   const rec = finishTask(root, opts);
   assert.equal(rec.task, 'T03');
   assert.equal(rec.tokens, null);
@@ -26,8 +26,28 @@ test('start 후 finish는 기록 한 줄을 남기고 current.json을 지운다'
 
 test('session.json이 없으면 start가 errors.log에 남기고 계속한다', () => {
   const root = tmp();
-  const cur = startTask(root, 'T03');
+  const cur = startTask(root, 'T03', {});
   assert.equal(cur.task, 'T03');
+  assert.match(readFileSync(join(root, '.harness/errors.log'), 'utf8'), /session\.json 없음/);
+});
+
+test('session.json이 없어도 세션 id 환경 변수로 기록 파일을 찾아 session.json을 쓴다', () => {
+  const root = tmp();
+  const config = tmp();
+  mkdirSync(join(config, 'projects/-some-other-dir'), { recursive: true });
+  const transcript = join(config, 'projects/-some-other-dir/abc-123.jsonl');
+  writeFileSync(transcript, '');
+  startTask(root, 'T03', { CLAUDE_CODE_SESSION_ID: 'abc-123', CLAUDE_CONFIG_DIR: config });
+  const s = JSON.parse(readFileSync(join(root, '.harness/session.json'), 'utf8'));
+  assert.equal(s.transcript_path, transcript);
+  assert.equal(s.source, 'env');
+  assert.ok(!existsSync(join(root, '.harness/errors.log')));
+});
+
+test('세션 id로 기록 파일을 못 찾으면 session.json을 쓰지 않고 errors.log에 남긴다', () => {
+  const root = tmp();
+  startTask(root, 'T03', { CLAUDE_CODE_SESSION_ID: '../evil', CLAUDE_CONFIG_DIR: tmp() });
+  assert.ok(!existsSync(join(root, '.harness/session.json')));
   assert.match(readFileSync(join(root, '.harness/errors.log'), 'utf8'), /session\.json 없음/);
 });
 
@@ -47,7 +67,7 @@ test('사용량 계산이 실패해도 기록은 남고 errors.log에 usage가 �
   mkdirSync(join(root, '.harness'));
   mkdirSync(join(root, 't.jsonl')); // 디렉터리를 읽으면 EISDIR이 난다
   writeFileSync(join(root, '.harness/session.json'), JSON.stringify({ transcript_path: join(root, 't.jsonl') }));
-  startTask(root, 'T03');
+  startTask(root, 'T03', {});
   const rec = finishTask(root, opts);
   assert.equal(rec.tokens, null);
   assert.equal(rec.cache_read_tokens, null);
@@ -59,7 +79,7 @@ test('사용량 계산이 실패해도 기록은 남고 errors.log에 usage가 �
 
 test('작업 번호가 다르면 오류', () => {
   const root = tmp();
-  startTask(root, 'T03');
+  startTask(root, 'T03', {});
   assert.throws(() => finishTask(root, { ...opts, task: 'T04' }), /T03/);
 });
 
@@ -75,15 +95,15 @@ test('CLI 실패는 exit 0이고 errors.log에 남는다', () => {
 
 test('mode를 넘기면 기록에 남고, 없으면 null이다', () => {
   const root = tmp();
-  startTask(root, 'T03');
+  startTask(root, 'T03', {});
   assert.equal(finishTask(root, { ...opts, mode: 'confirm' }).mode, 'confirm');
-  startTask(root, 'T04');
+  startTask(root, 'T04', {});
   assert.equal(finishTask(root, { ...opts, task: 'T04' }).mode, null);
 });
 
 test('CLI는 --mode 값을 기록하고 잘못된 값은 기록 없이 exit 0', () => {
   const root = tmp();
-  const run = (...a) => execFileSync('node', [join(here, '../scripts/log.mjs'), ...a], { cwd: root, stdio: 'pipe' });
+  const run = (...a) => execFileSync('node', [join(here, '../scripts/log.mjs'), ...a], { cwd: root, stdio: 'pipe', env: { ...process.env, CLAUDE_CODE_SESSION_ID: '' } });
   run('start', '--task', 'T01');
   run('finish', '--task', 'T01', '--mode', 'auto');
   const rec = JSON.parse(readFileSync(join(root, '.harness/log.jsonl'), 'utf8').trim());
