@@ -5,7 +5,8 @@ import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { check, findRoot } from '../scripts/guard.mjs';
+import { check, findRoot, recordBlock } from '../scripts/guard.mjs';
+import { readFileSync } from 'node:fs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cwd = '/work/proj';
@@ -218,4 +219,14 @@ test('CLI: 훅 cwd가 baton 프로젝트가 아니어도 cd한 실제 저장소�
   assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
   const ok = runCli(outside, { tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: outside });
   assert.equal(ok.stdout.trim(), '');
+});
+
+test('recordBlock은 이유만 한 줄로 남기고, 프로젝트가 없으면 아무것도 하지 않는다', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'baton-block-'));
+  recordBlock(dir, 'Bash', 'main 푸시');
+  recordBlock(dir, 'Write', '.env');
+  const lines = readFileSync(join(dir, '.harness/blocks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(lines.map((l) => [l.tool, l.reason]), [['Bash', 'main 푸시'], ['Write', '.env']]);
+  assert.ok(lines[0].at);
+  assert.doesNotThrow(() => recordBlock(null, 'Bash', 'x'));
 });

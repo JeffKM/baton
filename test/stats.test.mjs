@@ -97,3 +97,17 @@ test('모드별 집계는 작업마다 마지막 기록을 고른 뒤 그 기록
   assert.equal(s.byMode.confirm.tasks, 1);
   assert.equal(s.byMode.confirm.queuedRate, 1);
 });
+
+test('커밋 전에 잡은 실패와 사실 오류를 세고, 훅이 막은 수를 표에 넣는다', () => {
+  const s = computeStats([
+    { task: 'T01', qa_attempts: 1, facts_found: 0 },
+    { task: 'T02', qa_attempts: 3, facts_found: 2 },
+    { task: 'T03' },
+  ], {});
+  assert.equal(s.caughtBeforeCommit, 2);
+  assert.equal(s.factsFound, 2);
+  const out = renderTable(s, 0, 5);
+  assert.match(out, /커밋 전에 잡은 실패 \| 2/);
+  assert.match(out, /사실 오류 \| 2/);
+  assert.match(out, /안전 훅이 막은 명령 \| 5/);
+});

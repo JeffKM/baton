@@ -29,6 +29,9 @@ function statsOf(records, everQueued, fixes) {
     humanFixRate: rate(records.filter((r) => (fixes[r.task] || 0) > 0).length, n),
     avgTokens: withTokens.length ? Math.round(withTokens.reduce((a, r) => a + r.tokens, 0) / withTokens.length) : null,
     queuedRate: rate(records.filter((r) => everQueued.has(r.task)).length, n),
+    // 시도가 2번 이상이면 첫 시도의 실패를 시험이나 화면 확인이 커밋 전에 잡은 것이다
+    caughtBeforeCommit: records.reduce((a, r) => a + Math.max((r.qa_attempts ?? 0) - 1, 0), 0),
+    factsFound: records.reduce((a, r) => a + (r.facts_found ?? 0), 0),
   };
 }
 
@@ -53,12 +56,14 @@ const rowsOf = (s) => [
   ['사람이 고친 비율', pct(s.humanFixRate)],
   ['작업당 토큰', s.avgTokens === null ? '-' : s.avgTokens.toLocaleString('ko-KR')],
   ['owner-queue로 간 비율', pct(s.queuedRate)],
+  ['커밋 전에 잡은 실패', String(s.caughtBeforeCommit)],
+  ['작업 범위 밖에서 찾은 사실 오류', String(s.factsFound)],
 ];
 
 const table = (s) => ['| 항목 | 값 |', '|---|---|', ...rowsOf(s).map(([k, v]) => `| ${k} | ${v} |`)];
 
-export function renderTable(s, skipped) {
-  const lines = table(s);
+export function renderTable(s, skipped, blocks = 0) {
+  const lines = [...table(s), `| 안전 훅이 막은 명령 | ${blocks} |`];
   const { confirm, auto } = s.byMode ?? {};
   if (confirm && auto) {
     lines.push('', '확인 모드', '', ...table(confirm), '', '자동 모드', '', ...table(auto));
@@ -78,7 +83,9 @@ function main() {
     console.error('git 기록을 읽지 못해 사람이 고친 비율은 0으로 셉니다.');
   }
   const fixes = Object.fromEntries(records.map((r) => [r.task, countHumanFixes(gitLog, r.task)]));
-  console.log(renderTable(computeStats(records, fixes), skipped));
+  const bp = '.harness/blocks.jsonl';
+  const blocks = existsSync(bp) ? readLog(readFileSync(bp, 'utf8')).records.length : 0;
+  console.log(renderTable(computeStats(records, fixes), skipped, blocks));
 }
 
 if (isMain(import.meta.url)) main();

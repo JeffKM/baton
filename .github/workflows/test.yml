@@ -1,0 +1,16 @@
+# 푸시와 PR마다 전체 시험을 돌린다. serve.sh가 lsof를 쓰고 사용 환경이 macOS라 macOS에서 돌린다
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, appendFileSync, realpathSync } from 'node:fs';
+import { existsSync, appendFileSync, realpathSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve, relative, isAbsolute, basename, dirname } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
@@ -246,6 +246,16 @@ export function check(toolName, toolInput, cwd, branch = null, root = cwd, branc
   return null;
 }
 
+// 막은 일을 한 줄씩 남긴다. 명령 원문은 비밀 값이 섞일 수 있어 남기지 않고 이유만 적는다
+// shortcut: 세션 폴더의 baton 프로젝트에만 적는다. cd로 들어간 다른 프로젝트에서 막힌 것도 여기 쌓인다
+export function recordBlock(root, tool, reason) {
+  if (!root) return;
+  try {
+    mkdirSync(join(root, '.harness'), { recursive: true });
+    appendFileSync(join(root, '.harness/blocks.jsonl'), JSON.stringify({ at: nowKst(), tool, reason }) + '\n');
+  } catch {}
+}
+
 const deny = (reason) => ({
   hookSpecificOutput: {
     hookEventName: 'PreToolUse',
@@ -264,7 +274,10 @@ async function main() {
     const root = findRoot(cwd);
     const branch = root && input.tool_name === 'Bash' ? gitBranch(cwd) : null;
     const why = check(input.tool_name, input.tool_input, cwd, branch, root);
-    if (why) console.log(JSON.stringify(deny(why)));
+    if (why) {
+      console.log(JSON.stringify(deny(why)));
+      recordBlock(root, input.tool_name, why);
+    }
   } catch (e) {
     // 훅 오류로 세션을 막지 않는다
     try {
